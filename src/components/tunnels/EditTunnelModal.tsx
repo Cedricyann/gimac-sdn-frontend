@@ -1,5 +1,7 @@
+// src/components/tunnels/EditTunnelModal.tsx
+
 import { useState, useEffect } from 'react';
-import { VpnTunnel, Member, SecurityPolicy } from '../../types/models';
+import { VpnTunnel, SecurityPolicy } from '../../types/models';
 import * as apiService from '../../services/apiServices';
 import { XMarkIcon, PencilSquareIcon, InformationCircleIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
 
@@ -7,28 +9,35 @@ interface EditTunnelModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  tunnel: VpnTunnel | null; // Le tunnel à modifier
+  tunnel: VpnTunnel | null;
 }
 
 const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModalProps) => {
-  // --- États du formulaire ---
   const [nom, setNom] = useState('');
+  const [description, setDescription] = useState<string | null>('');
   const [policyId, setPolicyId] = useState<number | null | ''>('');
-  const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE' | 'PENDING'>('INACTIVE');
+  // ✅ CORRECTION: Le statut ne peut être qu'Actif ou Inactif lors de la mise à jour
+  const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('INACTIVE');
+  const [protocol, setProtocol] = useState('ANY');
+  const [sourcePort, setSourcePort] = useState<number | null | ''>('');
+  const [destPort, setDestPort] = useState<number | null | ''>('');
 
-  // --- Données de l'API ---
   const [policies, setPolicies] = useState<SecurityPolicy[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // --- Pré-remplissage du formulaire ---
   useEffect(() => {
     if (tunnel) {
       setNom(tunnel.nom);
-      setStatus(tunnel.status);
+      setDescription(tunnel.description);
+      // ✅ CORRECTION: Gérer le cas où le statut initial est 'PENDING'
+      // On affiche 'INACTIVE' par défaut, car on ne peut pas le remettre en 'PENDING'.
+      setStatus(tunnel.status === 'PENDING' ? 'INACTIVE' : tunnel.status);
       setPolicyId(tunnel.policy_id);
+      setProtocol(tunnel.protocol || 'ANY');
+      setSourcePort(tunnel.sourcePort);
+      setDestPort(tunnel.destPort);
     }
-    // Récupérer les politiques disponibles
     if (isOpen) {
       apiService.getPolicies()
         .then(response => setPolicies(response.data))
@@ -36,7 +45,6 @@ const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModal
     }
   }, [tunnel, isOpen]);
 
-  // --- Gestion de la soumission ---
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tunnel) return;
@@ -44,14 +52,22 @@ const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModal
     setIsLoading(true);
     setError(null);
 
-    const updatedData = {
-      nom,
-      status,
-      policy_id: policyId === '' ? null : policyId,
-    };
-
     try {
-      await apiService.updateTunnel(tunnel.id, updatedData);
+      const tunnelDetails = {
+        nom,
+        description,
+        protocol,
+        sourcePort: sourcePort === '' ? null : sourcePort,
+        destPort: destPort === '' ? null : destPort,
+        policy_id: policyId === '' ? null : policyId,
+      };
+      await apiService.updateTunnel(tunnel.id, tunnelDetails);
+
+      if (status !== tunnel.status) {
+        // L'erreur TypeScript est maintenant résolue car 'status' ne peut plus être 'PENDING'.
+        await apiService.updateTunnelStatus(tunnel.id, status);
+      }
+      
       onSuccess();
       handleClose();
     } catch (err: any) {
@@ -85,21 +101,29 @@ const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModal
 
         <form onSubmit={handleSubmit}>
           <div className="max-h-[calc(80vh-200px)] overflow-y-auto p-8">
+            {/* ... section Informations Générales ... */}
             <div className="form-section mb-8">
               <h3 className="section-title mb-5 flex items-center gap-3 border-b border-slate-200 pb-3 text-lg font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
                 <InformationCircleIcon className="section-icon h-6 w-6 text-blue-600 dark:text-blue-500" />
                 Informations Générales
               </h3>
-              <div className="form-group">
-                <label htmlFor="tunnelName" className="form-label required mb-2 block text-sm font-semibold">Nom du Tunnel</label>
-                <input type="text" id="tunnelName" value={nom} onChange={(e) => setNom(e.target.value)} className="form-input w-full rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900" required />
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div className="form-group">
+                  <label htmlFor="tunnelName" className="form-label required mb-2 block text-sm font-semibold">Nom du Tunnel</label>
+                  <input type="text" id="tunnelName" value={nom} onChange={(e) => setNom(e.target.value)} className="form-input w-full rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900" required />
+                </div>
+                 <div className="form-group">
+                  <label htmlFor="description" className="form-label mb-2 block text-sm font-semibold">Description</label>
+                  <input type="text" id="description" value={description ?? ''} onChange={(e) => setDescription(e.target.value)} className="form-input w-full rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"/>
+                </div>
               </div>
             </div>
             
+            {/* Sécurité, Flux et Statut */}
             <div className="form-section">
               <h3 className="section-title mb-5 flex items-center gap-3 border-b border-slate-200 pb-3 text-lg font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
                 <ShieldCheckIcon className="section-icon h-6 w-6 text-blue-600 dark:text-blue-500" />
-                Sécurité et Statut
+                Sécurité, Flux et Statut
               </h3>
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div className="form-group">
@@ -111,11 +135,28 @@ const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModal
                 </div>
                 <div className="form-group">
                   <label htmlFor="tunnelStatus" className="form-label mb-2 block text-sm font-semibold">Statut</label>
+                  {/* ✅ CORRECTION: L'option PENDING a été enlevée */}
                   <select id="tunnelStatus" value={status} onChange={(e) => setStatus(e.target.value as any)} className="form-select w-full cursor-pointer rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900">
                     <option value="ACTIVE">Actif</option>
                     <option value="INACTIVE">Inactif</option>
-                    <option value="PENDING">En attente</option>
                   </select>
+                </div>
+                 <div>
+                    <label htmlFor="protocol" className="mb-2 block text-sm font-semibold">Protocole</label>
+                    <select id="protocol" value={protocol} onChange={(e) => setProtocol(e.target.value)} className="w-full cursor-pointer rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900">
+                        <option value="ANY">ANY</option>
+                        <option value="TCP">TCP</option>
+                        <option value="UDP">UDP</option>
+                        <option value="ICMP">ICMP</option>
+                    </select>
+                </div>
+                <div>
+                    <label htmlFor="sourcePort" className="mb-2 block text-sm font-semibold">Port Source</label>
+                    <input type="number" id="sourcePort" value={sourcePort ?? ''} onChange={(e) => setSourcePort(e.target.value ? Number(e.target.value) : '')} className="w-full rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900" />
+                </div>
+                <div>
+                    <label htmlFor="destPort" className="mb-2 block text-sm font-semibold">Port Destination</label>
+                    <input type="number" id="destPort" value={destPort ?? ''} onChange={(e) => setDestPort(e.target.value ? Number(e.target.value) : '')} className="w-full rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900" />
                 </div>
               </div>
             </div>

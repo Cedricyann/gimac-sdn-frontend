@@ -1,10 +1,25 @@
+// navbar.tsx
+
 import { useState, useEffect } from 'react';
 import { 
     Squares2X2Icon, LinkIcon, ShieldCheckIcon, UsersIcon, 
-    Bars3Icon, MagnifyingGlassIcon, MoonIcon, SunIcon, ChartBarIcon, BellAlertIcon 
+    Bars3Icon, MagnifyingGlassIcon, MoonIcon, SunIcon, ChartBarIcon, BellAlertIcon,
+    Cog6ToothIcon, 
+    ArrowLeftOnRectangleIcon,
+    UserGroupIcon,
+    ClipboardDocumentListIcon // ✅ ÉTAPE 1: Importer une icône pour les Logs
 } from "@heroicons/react/24/outline";
-import TunnelList from './tunnels/tunnelList.tsx';
+import { AuditLogList } from './AuditLogs/AuditLogList'
+
+// --- Component Imports ---
+import TunnelList from './tunnels/tunnelList';
 import PolicyList from './policies/PolicyList';
+import SettingsPage from './SettingsPage';
+import { logout } from '../services/apiServices';
+import { UserManagement } from './UserManagement/UserManagement';
+import MemberList from './members/MemberList';
+// ✅ ÉTAPE 2: Préparer l'importation du futur composant pour les logs
+// import AuditLogList from './logs/AuditLogList';
 
 // --- Types ---
 interface NavItem {
@@ -20,14 +35,18 @@ interface KpiCardProps {
   colorClass: string;
 }
 
+// ✅ ÉTAPE 3: Ajouter "Logs" à la liste des éléments de navigation
 const navItems: NavItem[] = [
   { name: "Tableau de bord", icon: Squares2X2Icon },
+  { name: "Membres", icon: UserGroupIcon },
   { name: "Tunnels", icon: LinkIcon },
   { name: "Politiques", icon: ShieldCheckIcon },
   { name: "Utilisateurs", icon: UsersIcon },
+  { name: "Logs", icon: ClipboardDocumentListIcon }, // <-- Ajouté ici
+  { name: "Paramètres", icon: Cog6ToothIcon },
 ];
 
-// --- Composants de Page ---
+// --- Page Components ---
 const KpiCard = ({ title, value, change, isPositive, Icon, colorClass }: KpiCardProps) => (
   <div className={`relative overflow-hidden rounded-2xl bg-white/90 p-6 shadow-md backdrop-blur-lg transition-all duration-300 hover:-translate-y-1 hover:shadow-lg dark:bg-slate-800/90`}>
       <div className="flex items-center justify-between">
@@ -50,15 +69,27 @@ const DashboardPage = () => (
     </div>
   </div>
 );
-// Les placeholders pour les autres pages
-const PoliciesPage = () => <div><h1 className="text-3xl font-bold">Politiques de Sécurité</h1></div>;
-const UsersPage = () => <div><h1 className="text-3xl font-bold">Gestion des Utilisateurs</h1></div>;
 
+// Composant temporaire pour la page des logs
+const LogsPagePlaceholder = () => (
+    <div>
+        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white">Journaux d'Audit</h1>
+        <p className="mt-1 text-slate-500 dark:text-slate-400">Le composant pour afficher les logs sera bientôt implémenté ici.</p>
+    </div>
+);
+
+
+// --- Page Component Mapping ---
+// ✅ ÉTAPE 4: Ajouter le mappage pour la nouvelle page "Logs"
 const pageComponents: { [key: string]: React.ComponentType } = {
   "Tableau de bord": DashboardPage, 
+  "Membres": MemberList,
   "Tunnels": TunnelList,
   "Politiques": PolicyList, 
-  "Utilisateurs": UsersPage,
+  "Utilisateurs": UserManagement,
+  "Logs": AuditLogList, // <-- Ajouté ici (pointe vers un composant temporaire)
+  // "Logs": AuditLogList, // <-- Quand votre composant sera prêt, vous changerez pour cette ligne
+  "Paramètres": SettingsPage,
 };
 
 const Navbar = () => {
@@ -69,6 +100,11 @@ const Navbar = () => {
   const toggleSidebar = () => setSidebarOpen(!isSidebarOpen);
   const toggleTheme = () => setTheme(theme === 'light' ? 'dark' : 'light');
 
+  const handleLogout = () => {
+    logout();
+    window.location.reload();
+  };
+
   useEffect(() => {
     document.documentElement.className = theme;
     localStorage.setItem('theme', theme);
@@ -77,7 +113,7 @@ const Navbar = () => {
   const ActivePageComponent = pageComponents[activeItem];
 
   return (
-    <div className={`h-full bg-slate-100 text-slate-800 dark:bg-slate-900 dark:text-slate-200`}>
+    <div className={`h-screen bg-slate-100 text-slate-800 dark:bg-slate-900 dark:text-slate-200`}>
       {/* ===== TOPNAV ===== */}
       <nav className="fixed top-0 left-0 right-0 z-[1000] flex h-[70px] items-center justify-between border-b border-slate-200/80 bg-white/80 px-8 shadow-sm backdrop-blur-lg dark:border-slate-800/80 dark:bg-slate-800/80">
         <div className="flex items-center gap-4">
@@ -103,12 +139,13 @@ const Navbar = () => {
       </nav>
 
       {/* ===== SIDEBAR ===== */}
-      <aside className={`fixed left-0 top-0 z-[900] h-full w-72 transform border-r border-slate-200/80 bg-white/80 backdrop-blur-lg transition-transform duration-300 ease-in-out dark:border-slate-800/80 dark:bg-slate-800/80 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
+      <aside className={`fixed left-0 top-0 z-[900] h-full w-72 transform flex flex-col border-r border-slate-200/80 bg-white/80 backdrop-blur-lg transition-transform duration-300 ease-in-out dark:border-slate-800/80 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="flex h-[70px] items-center border-b border-slate-200/80 px-8 dark:border-slate-800/80">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-500 font-extrabold text-white shadow-md">VO</div>
           <h1 className="ml-4 bg-gradient-to-br from-blue-600 to-indigo-500 bg-clip-text text-xl font-extrabold text-transparent">VPNs Orchestrator</h1>
         </div>
-        <nav className="py-8">
+
+        <nav className="py-8 flex-grow">
           {navItems.map((item) => {
             const isActive = activeItem === item.name;
             return (
@@ -119,6 +156,16 @@ const Navbar = () => {
             );
           })}
         </nav>
+        
+        <div className="p-4 border-t border-slate-200/80 dark:border-slate-800/80">
+            <button 
+                onClick={handleLogout} 
+                className="flex items-center w-full gap-4 px-4 py-3 font-medium text-gray-500 border-l-4 border-transparent rounded-md transition-all duration-300 hover:bg-red-500/10 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+            >
+                <ArrowLeftOnRectangleIcon className="h-6 w-6" />
+                <span>Déconnexion</span>
+            </button>
+        </div>
       </aside>
 
       {/* ===== MAIN CONTENT ===== */}

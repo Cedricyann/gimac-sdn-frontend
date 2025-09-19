@@ -1,3 +1,5 @@
+// src/components/tunnels/CreateTunnelModal.tsx
+
 import { useState, useEffect } from 'react';
 import { Member, SecurityPolicy } from '../../types/models';
 import * as apiService from '../../services/apiServices';
@@ -10,10 +12,16 @@ interface CreateTunnelModalProps {
 }
 
 const CreateTunnelModal = ({ isOpen, onClose, onSuccess }: CreateTunnelModalProps) => {
+  // ✅ ÉTATS DU FORMULAIRE MIS À JOUR
   const [nom, setNom] = useState('');
+  const [description, setDescription] = useState('');
   const [srcMemberId, setSrcMemberId] = useState<number | ''>('');
   const [dstMemberId, setDstMemberId] = useState<number | ''>('');
   const [policyId, setPolicyId] = useState<number | ''>('');
+  const [protocol, setProtocol] = useState('ANY');
+  const [sourcePort, setSourcePort] = useState<number | ''>('');
+  const [destPort, setDestPort] = useState<number | ''>('');
+
   const [members, setMembers] = useState<Member[]>([]);
   const [policies, setPolicies] = useState<SecurityPolicy[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -37,16 +45,30 @@ const CreateTunnelModal = ({ isOpen, onClose, onSuccess }: CreateTunnelModalProp
     }
   }, [isOpen]);
 
+  // ✅ LOGIQUE DE SOUMISSION MISE À JOUR
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nom || !srcMemberId || !dstMemberId) {
+    const srcMember = members.find(m => m.id === srcMemberId);
+    const dstMember = members.find(m => m.id === dstMemberId);
+
+    if (!nom || !srcMember || !dstMember) {
       setError("Les champs obligatoires doivent être remplis.");
       return;
     }
     setIsLoading(true);
     setError(null);
     try {
-      await apiService.createTunnel({ nom, src_member_id: srcMemberId, dst_member_id: dstMemberId, policy_id: policyId === '' ? null : policyId });
+      const tunnelData = {
+        nom,
+        description,
+        ipSource: srcMember.ip_simulee, // Le backend attend les IPs
+        ipDest: dstMember.ip_simulee,
+        protocol,
+        sourcePort: sourcePort === '' ? null : sourcePort,
+        destPort: destPort === '' ? null : destPort,
+        policy_id: policyId === '' ? null : policyId
+      };
+      await apiService.createTunnel(tunnelData);
       onSuccess();
       handleClose();
     } catch (err: any) {
@@ -56,11 +78,16 @@ const CreateTunnelModal = ({ isOpen, onClose, onSuccess }: CreateTunnelModalProp
     }
   };
 
+  // ✅ LOGIQUE DE FERMETURE MISE À JOUR
   const handleClose = () => {
     setNom('');
+    setDescription('');
     setSrcMemberId('');
     setDstMemberId('');
     setPolicyId('');
+    setProtocol('ANY');
+    setSourcePort('');
+    setDestPort('');
     setError(null);
     onClose();
   };
@@ -82,15 +109,24 @@ const CreateTunnelModal = ({ isOpen, onClose, onSuccess }: CreateTunnelModalProp
         </div>
         <form onSubmit={handleSubmit}>
           <div className="max-h-[calc(80vh-200px)] overflow-y-auto p-8">
-            {/* Sections du formulaire */}
+            {/* Informations Générales */}
             <div className="mb-8">
                 <h3 className="mb-5 flex items-center gap-3 border-b border-slate-200 pb-3 text-lg font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
                     <InformationCircleIcon className="h-6 w-6 text-blue-600 dark:text-blue-500" />
                     Informations Générales
                 </h3>
-                <label htmlFor="tunnelName" className="mb-2 block text-sm font-semibold text-slate-800 dark:text-slate-200">Nom du Tunnel <span className="text-red-500">*</span></label>
-                <input type="text" id="tunnelName" value={nom} onChange={(e) => setNom(e.target.value)} className="w-full rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" required />
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                    <div>
+                        <label htmlFor="tunnelName" className="mb-2 block text-sm font-semibold text-slate-800 dark:text-slate-200">Nom du Tunnel <span className="text-red-500">*</span></label>
+                        <input type="text" id="tunnelName" value={nom} onChange={(e) => setNom(e.target.value)} className="w-full rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" required />
+                    </div>
+                    <div>
+                        <label htmlFor="description" className="mb-2 block text-sm font-semibold text-slate-800 dark:text-slate-200">Description</label>
+                        <input type="text" id="description" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+                    </div>
+                </div>
             </div>
+            {/* Points de Terminaison */}
             <div className="mb-8">
                 <h3 className="mb-5 flex items-center gap-3 border-b border-slate-200 pb-3 text-lg font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
                     <MapPinIcon className="h-6 w-6 text-blue-600 dark:text-blue-500" />
@@ -113,16 +149,38 @@ const CreateTunnelModal = ({ isOpen, onClose, onSuccess }: CreateTunnelModalProp
                     </div>
                 </div>
             </div>
+            {/* Sécurité et Flux */}
             <div>
                 <h3 className="mb-5 flex items-center gap-3 border-b border-slate-200 pb-3 text-lg font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
                     <ShieldCheckIcon className="h-6 w-6 text-blue-600 dark:text-blue-500" />
-                    Sécurité (Optionnel)
+                    Sécurité et Flux (Optionnel)
                 </h3>
-                <label htmlFor="securityPolicy" className="mb-2 block text-sm font-semibold text-slate-800 dark:text-slate-200">Politique de Sécurité</label>
-                <select id="securityPolicy" value={policyId} onChange={(e) => setPolicyId(Number(e.target.value))} className="w-full cursor-pointer rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                    <option value="">Aucune</option>
-                    {policies.map(policy => <option key={policy.id} value={policy.id}>{policy.nom}</option>)}
-                </select>
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                    <div>
+                        <label htmlFor="securityPolicy" className="mb-2 block text-sm font-semibold text-slate-800 dark:text-slate-200">Politique de Sécurité</label>
+                        <select id="securityPolicy" value={policyId} onChange={(e) => setPolicyId(e.target.value ? Number(e.target.value) : '')} className="w-full cursor-pointer rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                            <option value="">Aucune</option>
+                            {policies.map(policy => <option key={policy.id} value={policy.id}>{policy.nom}</option>)}
+                        </select>
+                    </div>
+                     <div>
+                        <label htmlFor="protocol" className="mb-2 block text-sm font-semibold">Protocole</label>
+                        <select id="protocol" value={protocol} onChange={(e) => setProtocol(e.target.value)} className="w-full cursor-pointer rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900">
+                            <option value="ANY">ANY</option>
+                            <option value="TCP">TCP</option>
+                            <option value="UDP">UDP</option>
+                            <option value="ICMP">ICMP</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="sourcePort" className="mb-2 block text-sm font-semibold">Port Source</label>
+                        <input type="number" id="sourcePort" value={sourcePort} onChange={(e) => setSourcePort(e.target.value ? Number(e.target.value) : '')} className="w-full rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900" />
+                    </div>
+                    <div>
+                        <label htmlFor="destPort" className="mb-2 block text-sm font-semibold">Port Destination</label>
+                        <input type="number" id="destPort" value={destPort} onChange={(e) => setDestPort(e.target.value ? Number(e.target.value) : '')} className="w-full rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900" />
+                    </div>
+                </div>
             </div>
             {error && <p className="mt-4 text-center text-sm text-red-500">{error}</p>}
           </div>
