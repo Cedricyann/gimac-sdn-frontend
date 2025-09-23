@@ -134,3 +134,26 @@ export interface AuditLog {
   resource_type: string | null; // ex: "USER", "TUNNEL", "POLICY"
   resource_id: number | null;
 }
+// ✅ NOUVEAUX MODÈLES POUR LES DONNÉES SDN
+
+// Pour React Flow
+export interface SdnNode {
+  id: string;
+  position: { x: number; y: number };
+  data: { label: string };
+}
+
+// Pour React Flow
+export interface SdnEdge {
+  id: string;
+  source: string;
+  target: string;
+}
+
+export interface TopologyData {
+  nodes: SdnNode[];
+  edges: SdnEdge[];
+}
+
+// Pour Chart.js
+export type FlowStatsData = Record<string, number>; // ex: { "Switch 00:01": 12345, ... }

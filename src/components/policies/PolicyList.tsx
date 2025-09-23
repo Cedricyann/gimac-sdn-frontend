@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
-import { SecurityPolicy } from '../../types/models';
+import { useState, useEffect, useCallback } from 'react';
+import { SecurityPolicy, PaginatedResponse } from '../../types/models'; // ✅ MODIFIÉ: Ajout de PaginatedResponse
 import * as apiService from '../../services/apiServices';
 import CreatePolicyModal from './CreatePolicyModal';
 import EditPolicyModal from './EditPolicyModal';
 import ConfirmationModal from '../common/ConfirmationModal';
+import { PaginationControls } from '../shared/PaginationControls'; // ✅ NOUVEAU: Import du composant de pagination
 import { ShieldCheckIcon, PencilIcon, TrashIcon, LinkIcon, PlusIcon } from '@heroicons/react/24/outline';
 
 const PolicyList = () => {
@@ -11,30 +12,46 @@ const PolicyList = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // ✅ NOUVEAU: États pour la pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalItems, setTotalItems] = useState(0);
+  const ITEMS_PER_PAGE = 10;
+
+  // États pour les modales
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
   const [isEditModalOpen, setEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setDeleteModalOpen] = useState(false);
   const [selectedPolicy, setSelectedPolicy] = useState<SecurityPolicy | null>(null);
 
-  const fetchPolicies = async () => {
+  // ✅ MODIFIÉ: La fonction fetchPolicies gère maintenant la pagination
+  const fetchPolicies = useCallback(async (page: number) => {
     setIsLoading(true);
     try {
-      const response = await apiService.getPolicies();
-      setPolicies(response.data);
+      const response = await apiService.getPolicies(page, ITEMS_PER_PAGE);
+      
+      // ✅ CORRECTION: On utilise .items et on met à jour l'état de la pagination
+      const policyData: PaginatedResponse<SecurityPolicy> = response.data;
+      setPolicies(policyData.items);
+      setCurrentPage(policyData.current_page);
+      setTotalPages(policyData.total_pages);
+      setTotalItems(policyData.total_items);
+
       setError(null);
     } catch (error) {
       setError("Erreur lors de la récupération des politiques");
     } finally {
       setIsLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchPolicies();
   }, []);
 
+  useEffect(() => {
+    fetchPolicies(currentPage);
+  }, [currentPage, fetchPolicies]);
+
   const handleSuccess = () => {
-    fetchPolicies();
+    // Rafraîchit la page actuelle après une action réussie
+    fetchPolicies(currentPage);
   };
 
   const handleEditClick = (policy: SecurityPolicy) => {
@@ -52,10 +69,22 @@ const PolicyList = () => {
     try {
       await apiService.deletePolicy(selectedPolicy.id);
       setDeleteModalOpen(false);
-      fetchPolicies();
+      // Si la dernière page devient vide après suppression, on retourne à la page précédente
+      if (policies.length === 1 && currentPage > 1) {
+        setCurrentPage(currentPage - 1);
+      } else {
+        fetchPolicies(currentPage);
+      }
     } catch (err: any) {
       setError(err.response?.data?.error || "Erreur lors de la suppression.");
       setDeleteModalOpen(false);
+    }
+  };
+
+  // ✅ NOUVEAU: Gestionnaire pour le changement de page
+  const handlePageChange = (newPage: number) => {
+    if (newPage > 0 && newPage <= totalPages) {
+      setCurrentPage(newPage);
     }
   };
 
@@ -102,10 +131,19 @@ const PolicyList = () => {
             ))}
           </tbody>
         </table>
+
+        {/* ✅ NOUVEAU: Ajout des contrôles de pagination */}
+        <PaginationControls
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={handlePageChange}
+          totalItems={totalItems}
+          itemsPerPage={ITEMS_PER_PAGE}
+        />
       </div>
 
       <CreatePolicyModal isOpen={isCreateModalOpen} onClose={() => setCreateModalOpen(false)} onSuccess={handleSuccess} />
-      <EditPolicyModal isOpen={isEditModalOpen} onClose={() => setEditModalOpen(false)} onSuccess={handleSuccess} policy={selectedPolicy} />
+      {selectedPolicy && <EditPolicyModal isOpen={isEditModalOpen} onClose={() => setEditModalOpen(false)} onSuccess={handleSuccess} policy={selectedPolicy} />}
       <ConfirmationModal
         isOpen={isDeleteModalOpen}
         onClose={() => setDeleteModalOpen(false)}
@@ -118,4 +156,3 @@ const PolicyList = () => {
 };
 
 export default PolicyList;
-

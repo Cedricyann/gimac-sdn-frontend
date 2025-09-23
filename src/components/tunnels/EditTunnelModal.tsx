@@ -1,5 +1,3 @@
-// src/components/tunnels/EditTunnelModal.tsx
-
 import { useState, useEffect } from 'react';
 import { VpnTunnel, SecurityPolicy } from '../../types/models';
 import * as apiService from '../../services/apiServices';
@@ -16,7 +14,6 @@ const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModal
   const [nom, setNom] = useState('');
   const [description, setDescription] = useState<string | null>('');
   const [policyId, setPolicyId] = useState<number | null | ''>('');
-  // ✅ CORRECTION: Le statut ne peut être qu'Actif ou Inactif lors de la mise à jour
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('INACTIVE');
   const [protocol, setProtocol] = useState('ANY');
   const [sourcePort, setSourcePort] = useState<number | null | ''>('');
@@ -30,17 +27,21 @@ const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModal
     if (tunnel) {
       setNom(tunnel.nom);
       setDescription(tunnel.description);
-      // ✅ CORRECTION: Gérer le cas où le statut initial est 'PENDING'
-      // On affiche 'INACTIVE' par défaut, car on ne peut pas le remettre en 'PENDING'.
       setStatus(tunnel.status === 'PENDING' ? 'INACTIVE' : tunnel.status);
       setPolicyId(tunnel.policy_id);
       setProtocol(tunnel.protocol || 'ANY');
       setSourcePort(tunnel.sourcePort);
       setDestPort(tunnel.destPort);
     }
+    
+    // ✅ CORRECTION APPLIQUÉE ICI
     if (isOpen) {
-      apiService.getPolicies()
-        .then(response => setPolicies(response.data))
+      // On demande toutes les politiques pour le dropdown en mettant une limite très haute
+      apiService.getPolicies(1, 9999) // Demande la première page avec jusqu'à 9999 éléments
+        .then(response => {
+          // On extrait le tableau 'items' de la réponse paginée
+          setPolicies(response.data.items); 
+        })
         .catch(() => setError("Erreur lors de la récupération des politiques."));
     }
   }, [tunnel, isOpen]);
@@ -57,14 +58,13 @@ const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModal
         nom,
         description,
         protocol,
-        sourcePort: sourcePort === '' ? null : sourcePort,
-        destPort: destPort === '' ? null : destPort,
-        policy_id: policyId === '' ? null : policyId,
+        sourcePort: sourcePort === '' ? null : Number(sourcePort),
+        destPort: destPort === '' ? null : Number(destPort),
+        policy_id: policyId === '' ? null : Number(policyId),
       };
       await apiService.updateTunnel(tunnel.id, tunnelDetails);
 
       if (status !== tunnel.status) {
-        // L'erreur TypeScript est maintenant résolue car 'status' ne peut plus être 'PENDING'.
         await apiService.updateTunnelStatus(tunnel.id, status);
       }
       
@@ -135,7 +135,6 @@ const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModal
                 </div>
                 <div className="form-group">
                   <label htmlFor="tunnelStatus" className="form-label mb-2 block text-sm font-semibold">Statut</label>
-                  {/* ✅ CORRECTION: L'option PENDING a été enlevée */}
                   <select id="tunnelStatus" value={status} onChange={(e) => setStatus(e.target.value as any)} className="form-select w-full cursor-pointer rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900">
                     <option value="ACTIVE">Actif</option>
                     <option value="INACTIVE">Inactif</option>

@@ -1,18 +1,16 @@
-// src/components/members/MemberList.tsx
-
-import { useState, useEffect } from 'react';
-import { Member, MemberStats } from '../../types/models';
+import { useState, useEffect, useCallback } from 'react';
+import { Member, MemberStats, PaginatedResponse } from '../../types/models'; // ✅ MODIFIÉ: Ajout de PaginatedResponse
 import * as apiService from '../../services/apiServices';
 import CreateMemberModal from './CreateMemberModal';
-import EditMemberModal from './EditMemberModal'; // ✅ Importation de la modale d'édition
-import ConfirmationModal from '../common/ConfirmationModal'; // ✅ Importation de la modale de suppression
+import EditMemberModal from './EditMemberModal';
+import ConfirmationModal from '../common/ConfirmationModal';
+import { PaginationControls } from '../shared/PaginationControls'; // ✅ NOUVEAU: Import du composant de pagination
 import { 
-    UserGroupIcon, UsersIcon, CheckCircleIcon, XCircleIcon, PlusIcon,
+    PlusIcon,
     PencilIcon, TrashIcon
 } from '@heroicons/react/24/outline';
 
-const StatCard = ({ title, value, ...props }: any) => (
-    // ... (votre composant StatCard existant)
+const StatCard = ({ title, value }: { title: string, value: string | number }) => (
     <div className="stat-card rounded-2xl border border-slate-200 bg-white p-6 shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-lg dark:border-slate-700 dark:bg-slate-800">
         <div className="stat-header flex items-center justify-between">
             <span className="stat-title text-sm font-semibold uppercase text-slate-500 dark:text-slate-400">{title}</span>
@@ -27,20 +25,34 @@ const MemberList = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // ✅ ÉTATS POUR GÉRER TOUTES LES MODALES
+  // ✅ NOUVEAU: États pour la pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalItems, setTotalItems] = useState(0);
+  const ITEMS_PER_PAGE = 10;
+
+  // États pour gérer toutes les modales
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
   const [isEditModalOpen, setEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setDeleteModalOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
 
-  const fetchData = async () => {
+  // ✅ MODIFIÉ: La fonction fetchData gère maintenant la pagination
+  const fetchData = useCallback(async (page: number) => {
     setIsLoading(true);
     try {
       const [membersResponse, statsResponse] = await Promise.all([
-        apiService.getMembers(),
+        apiService.getMembers(page, ITEMS_PER_PAGE), // On passe la page et la limite
         apiService.getMemberStats()
       ]);
-      setMembers(membersResponse.data);
+      
+      // ✅ CORRECTION: On utilise .items pour le tableau et on met à jour l'état de la pagination
+      const membersData: PaginatedResponse<Member> = membersResponse.data;
+      setMembers(membersData.items);
+      setCurrentPage(membersData.current_page);
+      setTotalPages(membersData.total_pages);
+      setTotalItems(membersData.total_items);
+
       setStats(statsResponse.data);
       setError(null);
     } catch (err) {
@@ -48,13 +60,12 @@ const MemberList = () => {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchData();
   }, []);
 
-  // ✅ GESTIONNAIRES POUR LES NOUVELLES MODALES
+  useEffect(() => {
+    fetchData(currentPage);
+  }, [currentPage, fetchData]);
+
   const handleEditClick = (member: Member) => {
     setSelectedMember(member);
     setEditModalOpen(true);
@@ -70,7 +81,7 @@ const MemberList = () => {
     try {
       await apiService.deleteMember(selectedMember.id);
       setDeleteModalOpen(false);
-      fetchData(); // Rafraîchir la liste
+      fetchData(currentPage); // Rafraîchir la page actuelle
     } catch (err) {
       setError("Erreur lors de la suppression du membre.");
       setDeleteModalOpen(false);
@@ -78,7 +89,15 @@ const MemberList = () => {
   };
 
   const handleSuccess = () => {
-    fetchData();
+    // Après une création/modification, on rafraîchit la page actuelle
+    fetchData(currentPage);
+  };
+
+  // ✅ NOUVEAU: Gestionnaire pour le changement de page
+  const handlePageChange = (newPage: number) => {
+    if (newPage > 0 && newPage <= totalPages) {
+      setCurrentPage(newPage);
+    }
   };
 
   return (
@@ -96,6 +115,7 @@ const MemberList = () => {
       <div className="stats-grid mb-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard title="Total Membres" value={stats?.totalMembers ?? '...'} />
         <StatCard title="Membres Actifs" value={stats?.activeMembers ?? '...'} />
+        <StatCard title="Nouveaux cette semaine" value={stats?.newThisWeek ?? '...'} />
         <StatCard title="Membres Inactifs" value={stats?.inactiveMembers ?? '...'} />
       </div>
 
@@ -133,11 +153,20 @@ const MemberList = () => {
             ))}
           </tbody>
         </table>
+        
+        {/* ✅ NOUVEAU: Ajout des contrôles de pagination sous le tableau */}
+        <PaginationControls
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={handlePageChange}
+            totalItems={totalItems}
+            itemsPerPage={ITEMS_PER_PAGE}
+        />
       </div>
 
       {/* Rendu conditionnel des modales */}
       <CreateMemberModal isOpen={isCreateModalOpen} onClose={() => setCreateModalOpen(false)} onSuccess={handleSuccess} />
-      <EditMemberModal isOpen={isEditModalOpen} onClose={() => setEditModalOpen(false)} onSuccess={handleSuccess} member={selectedMember} />
+      {selectedMember && <EditMemberModal isOpen={isEditModalOpen} onClose={() => setEditModalOpen(false)} onSuccess={handleSuccess} member={selectedMember} />}
       <ConfirmationModal 
         isOpen={isDeleteModalOpen}
         onClose={() => setDeleteModalOpen(false)}

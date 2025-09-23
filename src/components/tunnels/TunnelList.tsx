@@ -1,39 +1,54 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import CreateTunnelModal from './CreateTunnelModal';
 import EditTunnelModal from './EditTunnelModal';
-import ConfirmationModal from '../common/ConfirmationModal'; // Import de la modale de confirmation
-import { VpnTunnel } from '../../types/models';
+import ConfirmationModal from '../common/ConfirmationModal';
+import { VpnTunnel, PaginatedResponse } from '../../types/models'; // ✅ MODIFIÉ: Ajout de PaginatedResponse
 import * as apiService from '../../services/apiServices';
+import { PaginationControls } from '../shared/PaginationControls'; // ✅ NOUVEAU: Import du composant de pagination
 import { PencilIcon, TrashIcon } from '@heroicons/react/24/solid';
+import { PlusIcon } from '@heroicons/react/24/outline';
 
 const TunnelList = () => {
   const [tunnels, setTunnels] = useState<VpnTunnel[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // ✅ NOUVEAU: États pour la pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalItems, setTotalItems] = useState(0);
+  const ITEMS_PER_PAGE = 10;
+
   // --- États pour les modales ---
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
   const [isEditModalOpen, setEditModalOpen] = useState(false);
-  const [isDeleteModalOpen, setDeleteModalOpen] = useState(false); // << NOUVEL ÉTAT
+  const [isDeleteModalOpen, setDeleteModalOpen] = useState(false);
   const [selectedTunnel, setSelectedTunnel] = useState<VpnTunnel | null>(null);
 
-  // --- Récupération des tunnels ---
-  const fetchTunnels = async () => {
+  // --- ✅ MODIFIÉ: Récupération des tunnels avec pagination ---
+  const fetchTunnels = useCallback(async (page: number) => {
     setIsLoading(true);
     try {
-      const response = await apiService.getTunnels();
-      setTunnels(response.data);
+      const response = await apiService.getTunnels(page, ITEMS_PER_PAGE);
+      
+      // ✅ CORRECTION: Utiliser response.data.items et mettre à jour l'état de la pagination
+      const tunnelData: PaginatedResponse<VpnTunnel> = response.data;
+      setTunnels(tunnelData.items);
+      setCurrentPage(tunnelData.current_page);
+      setTotalPages(tunnelData.total_pages);
+      setTotalItems(tunnelData.total_items);
+
       setError(null);
     } catch (err) {
       setError("Impossible de charger les tunnels.");
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchTunnels();
-  }, []);
+    fetchTunnels(currentPage);
+  }, [currentPage, fetchTunnels]);
 
   // --- Gestionnaires d'événements ---
   const handleEditClick = (tunnel: VpnTunnel) => {
@@ -51,7 +66,12 @@ const TunnelList = () => {
     try {
       await apiService.deleteTunnel(selectedTunnel.id);
       setDeleteModalOpen(false);
-      fetchTunnels(); // Rafraîchir la liste
+      // ✅ MODIFIÉ: Rafraîchir la page actuelle (avec gestion de page vide)
+      if (tunnels.length === 1 && currentPage > 1) {
+        setCurrentPage(currentPage - 1);
+      } else {
+        fetchTunnels(currentPage);
+      }
     } catch (err) {
       setError("Erreur lors de la suppression du tunnel.");
       setDeleteModalOpen(false);
@@ -59,7 +79,15 @@ const TunnelList = () => {
   };
 
   const handleSuccess = () => {
-    fetchTunnels(); // Rafraîchir la liste après une création ou modification réussie
+    // ✅ MODIFIÉ: Rafraîchir la page actuelle
+    fetchTunnels(currentPage);
+  };
+
+  // ✅ NOUVEAU: Gestionnaire pour le changement de page
+  const handlePageChange = (newPage: number) => {
+    if (newPage > 0 && newPage <= totalPages) {
+      setCurrentPage(newPage);
+    }
   };
 
   const StatusBadge = ({ status }: { status: string }) => {
@@ -90,7 +118,7 @@ const TunnelList = () => {
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Créez, visualisez et gérez tous vos tunnels.</p>
         </div>
         <button onClick={() => setCreateModalOpen(true)} className="btn-primary flex items-center gap-2 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-500 px-5 py-3 text-sm font-semibold text-white shadow-md transition-all hover:shadow-lg hover:-translate-y-0.5">
-          <svg width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/></svg>
+          <PlusIcon className="h-5 w-5" />
           Créer un Tunnel
         </button>
       </div>
@@ -119,7 +147,7 @@ const TunnelList = () => {
                 <td className="px-6 py-4 font-mono text-sm text-blue-600 dark:text-blue-400">{tunnel.destination.ip_simulee}</td>
                 <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">{tunnel.policy_id ? `Policy #${tunnel.policy_id}` : 'Aucune'}</td>
                 <td className="px-6 py-4 text-right">
-                  <button onClick={() => handleEditClick(tunnel)} className="action-btn action-edit mr-2 rounded-lg bg-green-100 p-2 text-green-600 transition hover:bg-green-200 dark:bg-green-900/50 dark:text-green-400 dark:hover:bg-green-900">
+                  <button onClick={() => handleEditClick(tunnel)} className="action-btn action-edit mr-2 rounded-lg bg-yellow-100 p-2 text-yellow-600 transition hover:bg-yellow-200 dark:bg-yellow-900/50 dark:text-yellow-400 dark:hover:bg-yellow-900">
                     <PencilIcon className="h-4 w-4" />
                   </button>
                   <button onClick={() => handleDeleteClick(tunnel)} className="action-btn action-delete rounded-lg bg-red-100 p-2 text-red-600 transition hover:bg-red-200 dark:bg-red-900/50 dark:text-red-400 dark:hover:bg-red-900">
@@ -130,10 +158,19 @@ const TunnelList = () => {
             ))}
           </tbody>
         </table>
+        
+        {/* ✅ NOUVEAU: Ajout des contrôles de pagination */}
+        <PaginationControls
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={handlePageChange}
+          totalItems={totalItems}
+          itemsPerPage={ITEMS_PER_PAGE}
+        />
       </div>
 
       <CreateTunnelModal isOpen={isCreateModalOpen} onClose={() => setCreateModalOpen(false)} onSuccess={handleSuccess} />
-      <EditTunnelModal isOpen={isEditModalOpen} onClose={() => setEditModalOpen(false)} onSuccess={handleSuccess} tunnel={selectedTunnel} />
+      {selectedTunnel && <EditTunnelModal isOpen={isEditModalOpen} onClose={() => setEditModalOpen(false)} onSuccess={handleSuccess} tunnel={selectedTunnel} />}
       <ConfirmationModal 
         isOpen={isDeleteModalOpen}
         onClose={() => setDeleteModalOpen(false)}

@@ -3,92 +3,49 @@
 import { useState, useEffect } from 'react';
 import { 
     Squares2X2Icon, LinkIcon, ShieldCheckIcon, UsersIcon, 
-    Bars3Icon, MagnifyingGlassIcon, MoonIcon, SunIcon, ChartBarIcon, BellAlertIcon,
+    Bars3Icon, MagnifyingGlassIcon, MoonIcon, SunIcon,
     Cog6ToothIcon, 
     ArrowLeftOnRectangleIcon,
     UserGroupIcon,
-    ClipboardDocumentListIcon // ✅ ÉTAPE 1: Importer une icône pour les Logs
+    ClipboardDocumentListIcon
 } from "@heroicons/react/24/outline";
-import { AuditLogList } from './AuditLogs/AuditLogList'
 
-// --- Component Imports ---
+// --- Imports des composants de page ---
+import { DashboardPage } from './dashboard/DashboardPage'; // ✅ C'est le seul 'DashboardPage' qui doit exister
+import { AuditLogList } from './AuditLogs/AuditLogList'
 import TunnelList from './tunnels/tunnelList';
 import PolicyList from './policies/PolicyList';
 import SettingsPage from './SettingsPage';
 import { logout } from '../services/apiServices';
 import { UserManagement } from './UserManagement/UserManagement';
 import MemberList from './members/MemberList';
-// ✅ ÉTAPE 2: Préparer l'importation du futur composant pour les logs
-// import AuditLogList from './logs/AuditLogList';
 
 // --- Types ---
 interface NavItem {
   name: string;
   icon: React.ElementType;
 }
-interface KpiCardProps {
-  title: string;
-  value: string;
-  change: string;
-  isPositive: boolean;
-  Icon: React.ElementType;
-  colorClass: string;
-}
 
-// ✅ ÉTAPE 3: Ajouter "Logs" à la liste des éléments de navigation
 const navItems: NavItem[] = [
   { name: "Tableau de bord", icon: Squares2X2Icon },
   { name: "Membres", icon: UserGroupIcon },
   { name: "Tunnels", icon: LinkIcon },
   { name: "Politiques", icon: ShieldCheckIcon },
   { name: "Utilisateurs", icon: UsersIcon },
-  { name: "Logs", icon: ClipboardDocumentListIcon }, // <-- Ajouté ici
+  { name: "Logs", icon: ClipboardDocumentListIcon },
   { name: "Paramètres", icon: Cog6ToothIcon },
 ];
 
-// --- Page Components ---
-const KpiCard = ({ title, value, change, isPositive, Icon, colorClass }: KpiCardProps) => (
-  <div className={`relative overflow-hidden rounded-2xl bg-white/90 p-6 shadow-md backdrop-blur-lg transition-all duration-300 hover:-translate-y-1 hover:shadow-lg dark:bg-slate-800/90`}>
-      <div className="flex items-center justify-between">
-          <span className="text-sm font-semibold text-gray-500 dark:text-gray-400">{title}</span>
-          <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${colorClass}`}>
-              <Icon className="h-6 w-6" />
-          </div>
-      </div>
-      <p className="mt-4 text-4xl font-extrabold text-gray-800 dark:text-gray-100">{value}</p>
-      <p className={`mt-2 text-xs font-medium ${isPositive ? 'text-green-500' : 'text-red-500'}`}>{change}</p>
-  </div>
-);
-const DashboardPage = () => (
-  <div>
-    <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
-      <KpiCard title="Tunnels Actifs" value="24" change="+3 depuis hier" isPositive={true} Icon={LinkIcon} colorClass="bg-blue-100 text-blue-600 dark:bg-blue-900/50 dark:text-blue-400" />
-      <KpiCard title="Trafic Agrégé" value="2.4 Gbps" change="+12% depuis hier" isPositive={true} Icon={ChartBarIcon} colorClass="bg-green-100 text-green-600 dark:bg-green-900/50 dark:text-green-400" />
-      <KpiCard title="Politiques Appliquées" value="12" change="Aucun changement" isPositive={true} Icon={ShieldCheckIcon} colorClass="bg-yellow-100 text-yellow-600 dark:bg-yellow-900/50 dark:text-yellow-400" />
-      <KpiCard title="Alertes Actives" value="3" change="+1 depuis hier" isPositive={false} Icon={BellAlertIcon} colorClass="bg-red-100 text-red-600 dark:bg-red-900/50 dark:text-red-400" />
-    </div>
-  </div>
-);
+// ✅ SUPPRIMÉ: Les définitions locales de KpiCard et DashboardPage ont été retirées d'ici.
 
-// Composant temporaire pour la page des logs
-const LogsPagePlaceholder = () => (
-    <div>
-        <h1 className="text-3xl font-extrabold text-slate-900 dark:text-white">Journaux d'Audit</h1>
-        <p className="mt-1 text-slate-500 dark:text-slate-400">Le composant pour afficher les logs sera bientôt implémenté ici.</p>
-    </div>
-);
-
-
-// --- Page Component Mapping ---
-// ✅ ÉTAPE 4: Ajouter le mappage pour la nouvelle page "Logs"
+// --- Mappage des Composants de Page ---
 const pageComponents: { [key: string]: React.ComponentType } = {
   "Tableau de bord": DashboardPage, 
   "Membres": MemberList,
   "Tunnels": TunnelList,
   "Politiques": PolicyList, 
   "Utilisateurs": UserManagement,
-  "Logs": AuditLogList, // <-- Ajouté ici (pointe vers un composant temporaire)
-  // "Logs": AuditLogList, // <-- Quand votre composant sera prêt, vous changerez pour cette ligne
+  "Logs": AuditLogList,
   "Paramètres": SettingsPage,
 };
 
@@ -139,17 +96,17 @@ const Navbar = () => {
       </nav>
 
       {/* ===== SIDEBAR ===== */}
-      <aside className={`fixed left-0 top-0 z-[900] h-full w-72 transform flex flex-col border-r border-slate-200/80 bg-white/80 backdrop-blur-lg transition-transform duration-300 ease-in-out dark:border-slate-800/80 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
+      <aside className={`fixed left-0 top-0 z-[900] flex h-full w-72 transform flex-col border-r border-slate-200/80 bg-white/80 backdrop-blur-lg transition-transform duration-300 ease-in-out dark:border-slate-800/80 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="flex h-[70px] items-center border-b border-slate-200/80 px-8 dark:border-slate-800/80">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-500 font-extrabold text-white shadow-md">VO</div>
           <h1 className="ml-4 bg-gradient-to-br from-blue-600 to-indigo-500 bg-clip-text text-xl font-extrabold text-transparent">VPNs Orchestrator</h1>
         </div>
 
-        <nav className="py-8 flex-grow">
+        <nav className="flex-grow py-8">
           {navItems.map((item) => {
             const isActive = activeItem === item.name;
             return (
-              <a href="#" key={item.name} onClick={() => setActiveItem(item.name)} className={`flex items-center gap-4 px-8 py-4 font-medium border-l-4 transition-all duration-300 ${isActive ? "bg-blue-500/10 text-blue-600 border-blue-600 font-semibold dark:text-blue-400" : "text-gray-500 border-transparent hover:bg-blue-500/5 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400"}`}>
+              <a href="#" key={item.name} onClick={() => setActiveItem(item.name)} className={`flex items-center gap-4 border-l-4 px-8 py-4 font-medium transition-all duration-300 ${isActive ? "border-blue-600 bg-blue-500/10 font-semibold text-blue-600 dark:text-blue-400" : "border-transparent text-gray-500 hover:bg-blue-500/5 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400"}`}>
                 <item.icon className="h-6 w-6" />
                 <span>{item.name}</span>
               </a>
@@ -157,10 +114,10 @@ const Navbar = () => {
           })}
         </nav>
         
-        <div className="p-4 border-t border-slate-200/80 dark:border-slate-800/80">
+        <div className="border-t border-slate-200/80 p-4 dark:border-slate-800/80">
             <button 
                 onClick={handleLogout} 
-                className="flex items-center w-full gap-4 px-4 py-3 font-medium text-gray-500 border-l-4 border-transparent rounded-md transition-all duration-300 hover:bg-red-500/10 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+                className="flex w-full items-center gap-4 rounded-md border-l-4 border-transparent px-4 py-3 font-medium text-gray-500 transition-all duration-300 hover:bg-red-500/10 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
             >
                 <ArrowLeftOnRectangleIcon className="h-6 w-6" />
                 <span>Déconnexion</span>
@@ -169,7 +126,7 @@ const Navbar = () => {
       </aside>
 
       {/* ===== MAIN CONTENT ===== */}
-      <main className={`p-10 transition-all duration-300 ease-in-out pt-[110px] ${isSidebarOpen ? 'md:ml-72' : 'ml-0'}`}>
+      <main className={`p-10 pt-[110px] transition-all duration-300 ease-in-out ${isSidebarOpen ? 'md:ml-72' : 'ml-0'}`}>
         {ActivePageComponent && <ActivePageComponent />}
       </main>
     </div>
