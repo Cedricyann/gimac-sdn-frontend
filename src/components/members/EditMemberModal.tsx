@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Member } from '../../types/models';
+import { isAxiosError } from 'axios';
 import * as apiService from '../../services/apiServices';
 import { XMarkIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
 
@@ -9,6 +10,7 @@ interface EditMemberModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onAuthError: () => void;
   member: Member | null;
 }
 
@@ -21,7 +23,7 @@ type MemberFormData = {
   joinDate: string;
 };
 
-const EditMemberModal = ({ isOpen, onClose, onSuccess, member }: EditMemberModalProps) => {
+const EditMemberModal = ({ isOpen, onClose, onSuccess, member, onAuthError }: EditMemberModalProps) => {
   // ✅ UTILISER LE TYPE EXPLICITE POUR L'ÉTAT
   const [formData, setFormData] = useState<MemberFormData>({
     nom: '',
@@ -69,7 +71,13 @@ const EditMemberModal = ({ isOpen, onClose, onSuccess, member }: EditMemberModal
       onSuccess();
       handleClose();
     } catch (err: any) {
-      setError(err.response?.data?.error || "Une erreur est survenue.");
+      if (isAxiosError(err) && err.response?.status === 403) {
+        setError(null);
+        handleClose(); // Fermer ce modal
+        onAuthError(); // Ouvrir le modal d'erreur
+      } else {
+        setError(err.response?.data?.error || "Une erreur est survenue.");
+      }
     } finally {
       setIsLoading(false);
     }

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { VpnTunnel, SecurityPolicy } from '../../types/models';
+import { isAxiosError } from 'axios';
 import * as apiService from '../../services/apiServices';
 import { XMarkIcon, PencilSquareIcon, InformationCircleIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
 
@@ -8,9 +9,10 @@ interface EditTunnelModalProps {
   onClose: () => void;
   onSuccess: () => void;
   tunnel: VpnTunnel | null;
+  onAuthError: () => void;
 }
 
-const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModalProps) => {
+const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel, onAuthError }: EditTunnelModalProps) => {
   const [nom, setNom] = useState('');
   const [description, setDescription] = useState<string | null>('');
   const [policyId, setPolicyId] = useState<number | null | ''>('');
@@ -71,7 +73,13 @@ const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModal
       onSuccess();
       handleClose();
     } catch (err: any) {
-      setError(err.response?.data?.error || "Une erreur est survenue lors de la modification.");
+      if (isAxiosError(err) && err.response?.status === 403) {
+        setError(null); // Ne pas afficher l'erreur dans ce modal
+        handleClose(); // Fermer ce modal
+        onAuthError(); // Appeler le parent pour ouvrir le modal d'erreur
+      } else {
+        setError(err.response?.data?.error || "Une erreur est survenue lors de la modification.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -133,6 +141,19 @@ const EditTunnelModal = ({ isOpen, onClose, onSuccess, tunnel }: EditTunnelModal
                     {policies.map(policy => <option key={policy.id} value={policy.id}>{policy.nom}</option>)}
                   </select>
                 </div>
+                      {/* ✅ AFFICHER LE TYPE ET LE VNI EN LECTURE SEULE */}
+      <div className="form-group">
+        <label className="form-label mb-2 block text-sm font-semibold">Type de Tunnel</label>
+        <p className="form-input w-full rounded-lg border-2 border-slate-200 bg-slate-100 p-3 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">{tunnel.tunnel_type}</p>
+      </div>
+      
+      {tunnel.tunnel_type === 'VXLAN' && (
+        <div className="form-group">
+          <label className="form-label mb-2 block text-sm font-semibold">VNI</label>
+          <p className="form-input w-full rounded-lg border-2 border-slate-200 bg-slate-100 p-3 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">{tunnel.vni}</p>
+        </div>
+      )}
+
                 <div className="form-group">
                   <label htmlFor="tunnelStatus" className="form-label mb-2 block text-sm font-semibold">Statut</label>
                   <select id="tunnelStatus" value={status} onChange={(e) => setStatus(e.target.value as any)} className="form-select w-full cursor-pointer rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900">

@@ -3,6 +3,8 @@ import { SecurityPolicy, PaginatedResponse } from '../../types/models'; // ✅ M
 import * as apiService from '../../services/apiServices';
 import CreatePolicyModal from './CreatePolicyModal';
 import EditPolicyModal from './EditPolicyModal';
+import { isAxiosError } from 'axios';
+import { AuthorizationErrorModal } from '../shared/AuthorizationErrorModal';
 import ConfirmationModal from '../common/ConfirmationModal';
 import { PaginationControls } from '../shared/PaginationControls'; // ✅ NOUVEAU: Import du composant de pagination
 import { ShieldCheckIcon, PencilIcon, TrashIcon, LinkIcon, PlusIcon } from '@heroicons/react/24/outline';
@@ -23,6 +25,7 @@ const PolicyList = () => {
   const [isEditModalOpen, setEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setDeleteModalOpen] = useState(false);
   const [selectedPolicy, setSelectedPolicy] = useState<SecurityPolicy | null>(null);
+  const [isAuthModalOpen, setAuthModalOpen] = useState(false);
 
   // ✅ MODIFIÉ: La fonction fetchPolicies gère maintenant la pagination
   const fetchPolicies = useCallback(async (page: number) => {
@@ -39,7 +42,14 @@ const PolicyList = () => {
 
       setError(null);
     } catch (error) {
-      setError("Erreur lors de la récupération des politiques");
+     if (isAxiosError(error) && error.response?.status === 403) {
+        setError(null);
+        setAuthModalOpen(true);
+        setPolicies([]); // Vider les données
+        setTotalPages(0);
+      } else {
+        setError("Erreur lors de la récupération des politiques");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -76,8 +86,15 @@ const PolicyList = () => {
         fetchPolicies(currentPage);
       }
     } catch (err: any) {
-      setError(err.response?.data?.error || "Erreur lors de la suppression.");
-      setDeleteModalOpen(false);
+      if (isAxiosError(err) && err.response?.status === 403) {
+        setError(null);
+        setDeleteModalOpen(false); // Fermer le modal de suppression
+        setAuthModalOpen(true); // Ouvrir le modal d'erreur
+      } else {
+        setError(err.response?.data?.error || "Erreur lors de la suppression.");
+        setDeleteModalOpen(false);
+      }
+  
     }
   };
 
@@ -142,14 +159,18 @@ const PolicyList = () => {
         />
       </div>
 
-      <CreatePolicyModal isOpen={isCreateModalOpen} onClose={() => setCreateModalOpen(false)} onSuccess={handleSuccess} />
-      {selectedPolicy && <EditPolicyModal isOpen={isEditModalOpen} onClose={() => setEditModalOpen(false)} onSuccess={handleSuccess} policy={selectedPolicy} />}
+      <CreatePolicyModal isOpen={isCreateModalOpen} onClose={() => setCreateModalOpen(false)} onSuccess={handleSuccess} onAuthError={() => setAuthModalOpen(true)} />
+      {selectedPolicy && <EditPolicyModal isOpen={isEditModalOpen} onClose={() => setEditModalOpen(false)} onSuccess={handleSuccess} policy={selectedPolicy} onAuthError={() => setAuthModalOpen(true)} />}
       <ConfirmationModal
         isOpen={isDeleteModalOpen}
         onClose={() => setDeleteModalOpen(false)}
         onConfirm={confirmDelete}
         title="Confirmer la suppression"
         message={`Êtes-vous sûr de vouloir supprimer la politique "${selectedPolicy?.nom}" ? Cette action est irréversible.`}
+      />
+      <AuthorizationErrorModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setAuthModalOpen(false)}
       />
     </div>
   );

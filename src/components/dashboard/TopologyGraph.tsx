@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import { ReactFlow, Background, Controls, useReactFlow, ReactFlowProvider, BackgroundVariant } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { getSdnTopology } from '../../services/apiServices';
+import { isAxiosError } from 'axios';
+import { AuthorizationErrorModal } from '../shared/AuthorizationErrorModal'; // (Chemin à ajuster si besoin)
 import { SdnNode, SdnEdge } from '../../types/models';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'; // Pour un meilleur affichage d'erreur
 
@@ -13,6 +15,7 @@ const TopologyGraphContent = () => {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const { fitView } = useReactFlow();
+  const [isAuthModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
     const fetchTopology = async () => {
@@ -29,7 +32,13 @@ const TopologyGraphContent = () => {
         }, 100);
 
       } catch (err) {
-        setError("Erreur de chargement de la topologie.");
+       if (isAxiosError(err) && err.response?.status === 403) {
+          setError(null);
+          setAuthModalOpen(true); // Ouvrir le modal d'erreur
+          setNodes([]); // Vider les données
+        } else {
+          setError("Erreur de chargement de la topologie.");
+        }
       } finally {
         setIsLoading(false);
       }
@@ -54,26 +63,33 @@ const TopologyGraphContent = () => {
      return <div className="flex h-full items-center justify-center text-sm text-slate-500">Aucun commutateur actif détecté.</div>;
   }
 
-  return (
-    <ReactFlow 
-      nodes={nodes} 
-      edges={edges}
-      fitView
-      fitViewOptions={{ padding: 0.1 }}
-      minZoom={0.2}
-      maxZoom={4}
-      // Amélioration: Suppression du style inline pour permettre au CSS parent de gérer le fond (dark mode)
-    >
-      <Background 
-        className="dark:invert" // Astuce simple pour le dark mode
-        color="#aaa" 
-        gap={16} 
-        variant={BackgroundVariant.Dots} 
+ return (
+    <>
+      <ReactFlow 
+        nodes={nodes} 
+        edges={edges}
+        fitView
+        fitViewOptions={{ padding: 0.1 }}
+        minZoom={0.2}
+        maxZoom={4}
+      >
+        <Background 
+          className="dark:invert"
+          color="#aaa" 
+          gap={16} 
+          variant={BackgroundVariant.Dots} 
+        />
+        <Controls 
+          position="top-left"
+        />
+      </ReactFlow>
+      
+      {/* ✅ NOUVEAU: Rendu du modal d'erreur */}
+      <AuthorizationErrorModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setAuthModalOpen(false)}
       />
-      <Controls 
-        position="top-left"
-      />
-    </ReactFlow>
+    </>
   );
 };
 

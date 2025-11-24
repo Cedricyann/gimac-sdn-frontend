@@ -3,7 +3,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { User, Role, UserFormData, PaginatedResponse } from '../../types/models';
 import { getUsers, getRoles, createUser, updateUser, deleteUser } from '../../services/apiServices';
 import { UsersTable } from './UsersTable';
+import { isAxiosError } from 'axios';
 import { UserFormModal } from './UserFormModal';
+import { AuthorizationErrorModal } from '../shared/AuthorizationErrorModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 // ✅ NOUVEAU: Importez le composant de pagination
 import { PaginationControls } from '../shared/PaginationControls';
@@ -24,6 +26,7 @@ export const UserManagement = () => {
   // États pour les modals
   const [isFormModalOpen, setFormModalOpen] = useState(false);
   const [isDeleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [isAuthModalOpen, setAuthModalOpen] = useState(false);
   
   // États pour l'utilisateur sélectionné
   const [userToEdit, setUserToEdit] = useState<User | null>(null);
@@ -49,8 +52,17 @@ export const UserManagement = () => {
       setRoles(rolesResponse.data);
       setError(null);
     } catch (err) {
-      setError("Erreur lors de la récupération des données. Veuillez réessayer.");
-      console.error(err);
+     if (isAxiosError(err) && err.response?.status === 403) {
+        setError(null); // On n'affiche pas l'erreur générique
+        setAuthModalOpen(true); // On ouvre notre nouveau modal
+        setUsers([]); // On vide les données car l'utilisateur n'a pas le droit de les voir
+        setTotalPages(0);
+        setTotalItems(0);
+      } else {
+        // Pour toutes les autres erreurs (ex: 500, 404, réseau), on garde l'ancien comportement
+        setError("Erreur lors de la récupération des données. Veuillez réessayer.");
+        console.error(err);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -82,6 +94,7 @@ export const UserManagement = () => {
     setDeleteModalOpen(false);
     setUserToEdit(null);
     setUserToDelete(null);
+    setAuthModalOpen(false);
   };
 
   const handleSaveUser = async (data: UserFormData, userId: number | null) => {
@@ -96,8 +109,20 @@ export const UserManagement = () => {
       await fetchUsersAndRoles(currentPage);
       handleCloseModals();
     } catch (err) {
-      console.error("Erreur lors de l'enregistrement:", err);
-      setError("L'enregistrement a échoué.");
+      if (isAxiosError(err) && err.response?.status === 403) {
+        console.error("Erreur 403 - Action non autorisée:", err);
+        // On ferme le modal de formulaire (qui était ouvert)
+        handleCloseModals(); 
+        // Et on ouvre le modal d'erreur d'autorisation
+        setAuthModalOpen(true); 
+        setError(null); // On efface l'erreur générique
+      } else {
+        // Pour toutes les autres erreurs (500, 400, etc.)
+        console.error("Erreur lors de l'enregistrement:", err);
+        // On garde une erreur générique (qui s'affiche en haut)
+        // Vous pourriez vouloir afficher cette erreur dans le modal, mais c'est plus complexe
+        setError("L'enregistrement a échoué. Veuillez réessayer.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -180,6 +205,10 @@ export const UserManagement = () => {
         onConfirm={handleConfirmDelete}
         isLoading={isLoading}
         itemName={userToDelete?.username || ''}
+      />
+      <AuthorizationErrorModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setAuthModalOpen(false)}
       />
     </div>
   );

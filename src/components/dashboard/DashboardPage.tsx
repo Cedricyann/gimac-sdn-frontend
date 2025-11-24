@@ -7,11 +7,23 @@ import { DashboardStats } from '../../types/models';
 import { LinkIcon, ServerStackIcon, ChartBarIcon, BellAlertIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { TrafficChart } from './TrafficChart';
 import { TopologyGraph } from './TopologyGraph';
+import { isAxiosError } from 'axios';
+import { AuthorizationErrorModal } from '../shared/AuthorizationErrorModal'; // (Chemin à ajuster si besoin)
 
+
+const formatBandwidth = (bytesPerSec: number): string => {
+  if (bytesPerSec === 0) return '0 o/s';
+  const k = 1024;
+  const sizes = ['o/s', 'Ko/s', 'Mo/s', 'Go/s'];
+  const i = Math.floor(Math.log(bytesPerSec) / Math.log(k));
+  return parseFloat((bytesPerSec / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+};
 export const DashboardPage = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isAuthModalOpen, setAuthModalOpen] = useState(false);
+  const [aggregateTraffic, setAggregateTraffic] = useState<number>(0);
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -21,7 +33,14 @@ export const DashboardPage = () => {
         const response = await getDashboardStats();
         setStats(response.data);
       } catch (err) {
-        setError("Impossible de charger les statistiques du tableau de bord.");
+        if (isAxiosError(err) && err.response?.status === 403) {
+          setError(null);
+          setAuthModalOpen(true); // Ouvrir le modal d'erreur
+          setStats(null); // Vider les données
+        } else {
+          setError("Impossible de charger les statistiques du tableau de bord.");
+          console.error(err);
+        }
         console.error(err);
       } finally {
         setIsLoading(false);
@@ -49,7 +68,7 @@ export const DashboardPage = () => {
         {/* KpiCard components remain the same... */}
         <KpiCard title="Tunnels Actifs" value={stats?.activeTunnels ?? 0} change="+3 depuis hier" isPositive={true} Icon={LinkIcon} colorClass="bg-blue-100 text-blue-600 dark:bg-blue-900/50 dark:text-blue-400" isLoading={isLoading} />
         <KpiCard title="Commutateurs en Ligne" value={stats?.onlineSwitches ?? 0} change="+1 depuis hier" isPositive={true} Icon={ServerStackIcon} colorClass="bg-green-100 text-green-600 dark:bg-green-900/50 dark:text-green-400" isLoading={isLoading} />
-        <KpiCard title="Trafic Agrégé" value={`${stats?.aggregateTraffic ?? 0} Gbps`} change="+12% depuis hier" isPositive={true} Icon={ChartBarIcon} colorClass="bg-purple-100 text-purple-600 dark:bg-purple-900/50 dark:text-purple-400" isLoading={isLoading} />
+        <KpiCard title="Trafic Agrégé" value={formatBandwidth(aggregateTraffic)} change="+12% depuis hier" isPositive={true} Icon={ChartBarIcon} colorClass="bg-purple-100 text-purple-600 dark:bg-purple-900/50 dark:text-purple-400" isLoading={isLoading} />
         <KpiCard title="Alertes Actives" value={stats?.activeAlerts ?? 0} change="+1 depuis hier" isPositive={false} Icon={BellAlertIcon} colorClass="bg-red-100 text-red-600 dark:bg-red-900/50 dark:text-red-400" isLoading={isLoading} />
       </div>
 
@@ -77,11 +96,15 @@ export const DashboardPage = () => {
             </h2>
           </div>
           <div className="chart-canvas mt-6 h-72 rounded-lg bg-slate-50 p-2 dark:bg-slate-900/50">
-            <TrafficChart />
+            <TrafficChart onTrafficUpdate={setAggregateTraffic} />
           </div>
         </div>
 
       </div>
+      <AuthorizationErrorModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+      />
     </div>
   );
 };

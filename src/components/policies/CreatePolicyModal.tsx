@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import * as apiService from '../../services/apiServices';
+import { isAxiosError } from 'axios';
 import { FlowRule } from '../../types/models';
 import { XMarkIcon, ShieldCheckIcon, DocumentPlusIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 
@@ -12,9 +13,10 @@ interface CreatePolicyModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onAuthError: () => void;
 }
 
-const CreatePolicyModal = ({ isOpen, onClose, onSuccess }: CreatePolicyModalProps) => {
+const CreatePolicyModal = ({ isOpen, onClose, onSuccess, onAuthError }: CreatePolicyModalProps) => {
   const [nom, setNom] = useState('');
   const [description, setDescription] = useState('');
   const [rules, setRules] = useState<RuleFormData[]>([]);
@@ -66,7 +68,13 @@ const CreatePolicyModal = ({ isOpen, onClose, onSuccess }: CreatePolicyModalProp
       handleClose();
 
     } catch (err: any) {
-      setError(err.response?.data?.error || "Une erreur est survenue lors de la création.");
+      if (isAxiosError(err) && err.response?.status === 403) {
+        setError(null);
+        handleClose(); // Fermer ce modal
+        onAuthError(); // Ouvrir le modal d'erreur
+      } else {
+        setError(err.response?.data?.error || "Une erreur est survenue lors de la création.");
+      }
     } finally {
       setIsLoading(false);
     }

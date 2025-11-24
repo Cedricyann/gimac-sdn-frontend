@@ -80,6 +80,9 @@ export const uploadAvatar = (formData: FormData): Promise<any> => {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
 };
+export const updatePassword = (passwordData: { currentPassword: string; newPassword: string }): Promise<{ data: { message: string } }> => {
+  return apiClient.put('/api/profile/password', passwordData);
+};
 
 // --- Services pour la Gestion des Utilisateurs (Admin) ---
 export const createUser = (userData: UserFormData): Promise<{ data: User }> => {

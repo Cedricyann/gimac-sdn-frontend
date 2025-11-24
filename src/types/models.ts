@@ -77,6 +77,8 @@ export interface VpnTunnel {
   nom: string;
   status: 'ACTIVE' | 'INACTIVE' | 'PENDING';
   description: string | null;
+  tunnel_type: 'FLOW_BASED' | 'VXLAN' | string; // Type de tunnel
+  vni: number | null; // VXLAN Network Identifier
   protocol: string;
   sourcePort: number | null;
   destPort: number | null;

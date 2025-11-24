@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import * as apiService from '../../services/apiServices';
 import { SecurityPolicy, FlowRule } from '../../types/models';
+import { isAxiosError } from 'axios';
 import { XMarkIcon, PencilSquareIcon, DocumentPlusIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 
 // Le type pour une règle dans le formulaire (peut être une nouvelle ou une existante)
@@ -10,10 +11,11 @@ interface EditPolicyModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onAuthError: () => void;
   policy: SecurityPolicy | null; // La politique à éditer
 }
 
-const EditPolicyModal = ({ isOpen, onClose, onSuccess, policy }: EditPolicyModalProps) => {
+const EditPolicyModal = ({ isOpen, onClose, onSuccess, policy, onAuthError }: EditPolicyModalProps) => {
   const [nom, setNom] = useState('');
   const [description, setDescription] = useState('');
   const [rules, setRules] = useState<RuleFormData[]>([]);
@@ -80,7 +82,13 @@ const EditPolicyModal = ({ isOpen, onClose, onSuccess, policy }: EditPolicyModal
       handleClose();
 
     } catch (err: any) {
-      setError(err.response?.data?.error || "Une erreur est survenue lors de la mise à jour.");
+      if (isAxiosError(err) && err.response?.status === 403) {
+        setError(null);
+        handleClose(); // Fermer ce modal
+        onAuthError(); // Ouvrir le modal d'erreur
+      } else {
+        setError(err.response?.data?.error || "Une erreur est survenue lors de la mise à jour.");
+      }
     } finally {
       setIsLoading(false);
     }

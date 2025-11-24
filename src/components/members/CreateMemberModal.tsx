@@ -3,14 +3,16 @@
 import { useState } from 'react';
 import * as apiService from '../../services/apiServices';
 import { XMarkIcon, UserPlusIcon } from '@heroicons/react/24/outline';
+import { isAxiosError } from 'axios';
 
 interface CreateMemberModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onAuthError: () => void;
 }
 
-const CreateMemberModal = ({ isOpen, onClose, onSuccess }: CreateMemberModalProps) => {
+const CreateMemberModal = ({ isOpen, onClose, onSuccess, onAuthError }: CreateMemberModalProps) => {
   const [nom, setNom] = useState('');
   const [code, setCode] = useState('');
   const [ip_simulee, setIpSimulee] = useState('');
@@ -35,7 +37,13 @@ const CreateMemberModal = ({ isOpen, onClose, onSuccess }: CreateMemberModalProp
       onSuccess();
       handleClose();
     } catch (err: any) {
-      setError(err.response?.data?.error || "Une erreur est survenue lors de la création.");
+      if (isAxiosError(err) && err.response?.status === 403) {
+        setError(null);
+        handleClose(); // Fermer ce modal
+        onAuthError(); // Ouvrir le modal d'erreur
+      } else {
+        setError(err.response?.data?.error || "Une erreur est survenue lors de la création.");
+      }
     } finally {
       setIsLoading(false);
     }

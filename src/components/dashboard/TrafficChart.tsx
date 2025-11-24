@@ -7,16 +7,22 @@ import {
 } from 'chart.js';
 import { getSdnFlowStats } from '../../services/apiServices';
 import { FlowStatsData } from '../../types/models';
+import { isAxiosError } from 'axios';
+import { AuthorizationErrorModal } from '../shared/AuthorizationErrorModal'; // (Chemin à ajuster si besoin)
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, Filler);
 
 const REFRESH_INTERVAL = 5000;
 
-export const TrafficChart = () => {
+interface TrafficChartProps {
+  onTrafficUpdate?: (totalRate: number) => void;
+}
+export const TrafficChart = ({ onTrafficUpdate }: TrafficChartProps) => {
   const [chartData, setChartData] = useState<any>({ labels: [], datasets: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const previousStatsRef = useRef<FlowStatsData>({});
+  const [isAuthModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -26,12 +32,18 @@ export const TrafficChart = () => {
         const previousStats = previousStatsRef.current;
         
         const trafficRate: Record<string, number> = {};
+        let totalNetworkTraffic = 0;
         for (const key in currentStats) {
           const byteDiff = (currentStats[key] || 0) - (previousStats[key] || 0);
           
           // ✅ MODIFICATION 1: Calcul du débit en octets par seconde (o/s)
           // On utilise directement la différence d'octets divisée par le temps en secondes.
-          trafficRate[key] = Math.max(0, byteDiff / (REFRESH_INTERVAL / 1000));
+          const rate = Math.max(0, byteDiff / (REFRESH_INTERVAL / 1000));
+          trafficRate[key] = rate;
+          totalNetworkTraffic += rate;
+        }
+        if (onTrafficUpdate) {
+          onTrafficUpdate(totalNetworkTraffic);
         }
 
         const now = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -72,7 +84,12 @@ export const TrafficChart = () => {
         if (error) setError(null);
 
       } catch (err) {
-        setError("Erreur de chargement des données de trafic.");
+       if (isAxiosError(err) && err.response?.status === 403) {
+          setError(null);
+          setAuthModalOpen(true); // Ouvrir le modal d'erreur
+        } else {
+          setError("Erreur de chargement des données de trafic.");
+        }
       } finally {
         if (isLoading) setIsLoading(false);
       }
@@ -103,5 +120,14 @@ export const TrafficChart = () => {
   if (isLoading) return <div className="flex h-full items-center justify-center text-sm text-slate-500">Chargement du graphique...</div>;
   if (error) return <div className="flex h-full items-center justify-center text-sm text-red-500">{error}</div>;
 
-  return <Line options={options} data={chartData} />;
+  return (
+    <>
+      <Line options={options} data={chartData} />
+      {/* ✅ NOUVEAU: Rendu du modal d'erreur */}
+      <AuthorizationErrorModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+      />
+    </>
+  );
 };

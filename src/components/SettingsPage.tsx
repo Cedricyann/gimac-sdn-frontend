@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { getProfile, updateProfile, updatePreferences, removeAvatar, uploadAvatar } from '../services/apiServices'; //
+import { getProfile, updateProfile, updatePreferences, removeAvatar, uploadAvatar, updatePassword } from '../services/apiServices'; //
+
 import { User } from '../types/models'; //
 import { 
   UserCircleIcon, ShieldCheckIcon, Cog8ToothIcon, ArrowPathIcon, 
@@ -24,12 +25,18 @@ const SettingsPage = () => {
     email: '',
     phone: '',
   });
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmNewPassword: '',
+  });
   const [preferences, setPreferences] = useState({
     darkMode: false,
     emailNotifications: true,
     securityNotifications: true,
     systemNotifications: true,
   });
+  const [isUploading, setIsUploading] = useState(false);
 
   // --- Chargement des données au montage du composant ---
   useEffect(() => {
@@ -58,6 +65,46 @@ const SettingsPage = () => {
   }, []);
 
   // --- Gestionnaires d'événements ---
+
+  const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setPasswordForm(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleChangePassword = async () => {
+    // Validation
+    if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmNewPassword) {
+      alert("Veuillez remplir tous les champs de mot de passe.");
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmNewPassword) {
+      alert("Les nouveaux mots de passe ne correspondent pas !");
+      return;
+    }
+    if (passwordForm.newPassword.length < 8) {
+      alert("Le nouveau mot de passe doit contenir au moins 8 caractères.");
+      return;
+    }
+
+    try {
+      // Appel de l'API
+      await updatePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      alert("Mot de passe mis à jour avec succès !");
+      // Réinitialiser le formulaire
+      setPasswordForm({
+        currentPassword: '',
+        newPassword: '',
+        confirmNewPassword: '',
+      });
+    } catch (error: any) {
+      console.error("Erreur lors de la mise à jour du mot de passe:", error);
+      const errorMessage = error.response?.data?.error || "Échec de la mise à jour. Avez-vous saisi le bon mot de passe actuel ?";
+      alert(errorMessage);
+    }
+  };
 
   const handleProfileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -103,6 +150,28 @@ const SettingsPage = () => {
     }
   };
 
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      const file = e.target.files[0];
+      const formData = new FormData();
+      formData.append('avatar', file);
+
+      setIsUploading(true);
+      try {
+        // Appelle la fonction de votre service API
+        const response = await uploadAvatar(formData);
+        // Met à jour l'utilisateur localement avec la nouvelle URL d'avatar
+        setCurrentUser(response.data.user); 
+        alert("Avatar mis à jour avec succès !");
+      } catch (error) {
+        console.error("Erreur lors de l'envoi de l'avatar:", error);
+        alert("Échec du téléversement de l'avatar.");
+      } finally {
+        setIsUploading(false);
+      }
+    }
+  };
+
   const handleRemoveAvatar = async () => {
     if (window.confirm("Êtes-vous sûr de vouloir supprimer votre avatar ?")) {
       try {
@@ -145,8 +214,15 @@ const SettingsPage = () => {
 
         {/* Contenu des onglets */}
         <div className="p-8">
-          {activeTab === 'profile' && <ProfileTab user={currentUser} form={profileForm} onChange={handleProfileChange} onSave={handleSaveChanges} onReset={handleResetForm} onRemoveAvatar={handleRemoveAvatar} getInitials={getInitials} />}
-          {activeTab === 'security' && <SecurityTab twoFactorEnabled={currentUser.two_factor_enabled} />} {/* */}
+          {activeTab === 'profile' && <ProfileTab user={currentUser} form={profileForm} onChange={handleProfileChange} onSave={handleSaveChanges} onReset={handleResetForm} onRemoveAvatar={handleRemoveAvatar} getInitials={getInitials} onAvatarUpload={handleAvatarUpload} isUploading={isUploading}/>}
+         {activeTab === 'security' && (
+            <SecurityTab 
+              twoFactorEnabled={currentUser.two_factor_enabled}
+              passwordForm={passwordForm}
+              onPasswordChange={handlePasswordChange}
+              onPasswordSave={handleChangePassword}
+            />
+          )}
           {activeTab === 'preferences' && <PreferencesTab preferences={preferences} onPreferenceChange={handlePreferenceChange} />}
           {activeTab === 'sessions' && <SessionsTab />}
         </div>
@@ -170,7 +246,7 @@ const TabButton = ({ icon: Icon, label, tabName, activeTab, setActiveTab }: any)
   </button>
 );
 
-const ProfileTab = ({ user, form, onChange, onSave, onReset, onRemoveAvatar, getInitials }: any) => (
+const ProfileTab = ({ user, form, onChange, onSave, onReset, onRemoveAvatar, getInitials, onAvatarUpload, isUploading }: any) => (
   <div>
     <SectionHeader title="Informations personnelles" description="Gérez vos informations de profil et votre avatar" />
     <div className="mt-6">
@@ -179,9 +255,28 @@ const ProfileTab = ({ user, form, onChange, onSave, onReset, onRemoveAvatar, get
           {user.avatar_url ? <img src={user.avatar_url} alt="Avatar" className="w-full h-full rounded-full object-cover" /> : getInitials()} {/* */}
         </div>
         <div className="flex flex-col gap-2">
-           <button onClick={() => document.getElementById('avatarUploadInput')?.click()} className="btn-secondary text-sm">Changer l'avatar</button>
-           <input type="file" id="avatarUploadInput" className="hidden" />
-           <button onClick={onRemoveAvatar} className="btn-secondary text-sm">Supprimer</button>
+           <button 
+             onClick={() => document.getElementById('avatarUploadInput')?.click()} 
+             className="btn-secondary text-sm"
+             disabled={isUploading}
+           >
+             {isUploading ? 'Chargement...' : "Changer l'avatar"}
+           </button>
+           {/* ✅ MODIFIÉ: Ajout du gestionnaire onChange */}
+           <input 
+             type="file" 
+             id="avatarUploadInput" 
+             className="hidden" 
+             accept="image/png, image/jpeg"
+             onChange={onAvatarUpload}
+           />
+           <button 
+             onClick={onRemoveAvatar} 
+             className="btn-secondary text-sm"
+             disabled={isUploading}
+           >
+             Supprimer
+           </button>
         </div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -200,23 +295,53 @@ const ProfileTab = ({ user, form, onChange, onSave, onReset, onRemoveAvatar, get
   </div>
 );
 
-const SecurityTab = ({ twoFactorEnabled }: { twoFactorEnabled: boolean }) => (
+const SecurityTab = ({ 
+  twoFactorEnabled, 
+  passwordForm, 
+  onPasswordChange, 
+  onPasswordSave 
+}: { 
+  twoFactorEnabled: boolean, 
+  passwordForm: any, 
+  onPasswordChange: (e: React.ChangeEvent<HTMLInputElement>) => void,
+  onPasswordSave: () => void
+}) => (
     <div>
         <SectionHeader title="Changer le mot de passe" description="Modifiez votre mot de passe pour sécuriser votre compte" />
          <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-             <InputField label="Mot de passe actuel" name="currentPassword" type="password" required />
-             <InputField label="Nouveau mot de passe" name="newPassword" type="password" required />
-             <InputField label="Confirmer le nouveau mot de passe" name="confirmNewPassword" type="password" required />
+             <InputField 
+               label="Mot de passe actuel" 
+               name="currentPassword" 
+               type="password" 
+               value={passwordForm.currentPassword}
+               onChange={onPasswordChange}
+               required 
+             />
+             <InputField 
+               label="Nouveau mot de passe" 
+               name="newPassword" 
+               type="password" 
+               value={passwordForm.newPassword}
+               onChange={onPasswordChange}
+               required 
+             />
+             <InputField 
+               label="Confirmer le nouveau mot de passe" 
+               name="confirmNewPassword" 
+               type="password" 
+               value={passwordForm.confirmNewPassword}
+               onChange={onPasswordChange}
+               required 
+             />
          </div>
          <div className="mt-8">
-             <button className="btn-primary">Changer le mot de passe</button>
+             <button onClick={onPasswordSave} className="btn-primary">Changer le mot de passe</button>
          </div>
 
          <div className="mt-12">
             <SectionHeader title="Authentification à deux facteurs" description="Renforcez la sécurité de votre compte avec l'authentification 2FA" />
             <div className="mt-6">
-                 {/* Ce composant ToggleSwitch est un exemple, vous pouvez le styliser comme vous le souhaitez */}
-                <ToggleSwitch label="Activer l'authentification 2FA" enabled={twoFactorEnabled} onChange={() => {}} />
+                <ToggleSwitch label="Activer l'authentification 2FA" enabled={twoFactorEnabled} onChange={() => { /* Logique 2FA à implémenter */ }} />
             </div>
          </div>
     </div>

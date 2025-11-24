@@ -1,21 +1,25 @@
 import { useState, useEffect } from 'react';
 import { Member, SecurityPolicy } from '../../types/models';
 import * as apiService from '../../services/apiServices';
+import { isAxiosError } from 'axios';
 import { InformationCircleIcon, MapPinIcon, ShieldCheckIcon, XMarkIcon, LinkIcon } from '@heroicons/react/24/outline';
 
 interface CreateTunnelModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onAuthError: () => void;
 }
 
-const CreateTunnelModal = ({ isOpen, onClose, onSuccess }: CreateTunnelModalProps) => {
+const CreateTunnelModal = ({ isOpen, onClose, onSuccess, onAuthError }: CreateTunnelModalProps) => {
   // États du formulaire
   const [nom, setNom] = useState('');
   const [description, setDescription] = useState('');
   const [srcMemberId, setSrcMemberId] = useState<number | ''>('');
   const [dstMemberId, setDstMemberId] = useState<number | ''>('');
   const [policyId, setPolicyId] = useState<number | ''>('');
+  const [tunnelType, setTunnelType] = useState('FLOW_BASED'); // 'FLOW_BASED' ou 'VXLAN'
+  const [vni, setVni] = useState<number | ''>('');
   const [protocol, setProtocol] = useState('ANY');
   const [sourcePort, setSourcePort] = useState<number | ''>('');
   const [destPort, setDestPort] = useState<number | ''>('');
@@ -58,6 +62,10 @@ const CreateTunnelModal = ({ isOpen, onClose, onSuccess }: CreateTunnelModalProp
       setError("Les champs obligatoires (Nom, Source, Destination) doivent être remplis.");
       return;
     }
+    if (tunnelType === 'VXLAN' && (!vni || Number(vni) <= 0)) {
+      setError("Un VNI (numéro positif) est requis pour un tunnel de type VXLAN.");
+      return;
+    }
     if (srcMember.id === dstMember.id) {
         setError("Le membre source et le membre destination ne peuvent pas être identiques.");
         return;
@@ -74,13 +82,21 @@ const CreateTunnelModal = ({ isOpen, onClose, onSuccess }: CreateTunnelModalProp
         protocol,
         sourcePort: sourcePort === '' ? null : Number(sourcePort),
         destPort: destPort === '' ? null : Number(destPort),
-        policy_id: policyId === '' ? null : Number(policyId)
+        policy_id: policyId === '' ? null : Number(policyId),
+        tunnel_type: tunnelType,
+        vni: tunnelType === 'VXLAN' ? Number(vni) : null
       };
       await apiService.createTunnel(tunnelData);
       onSuccess();
       handleClose();
     } catch (err: any) {
-      setError(err.response?.data?.error || "Une erreur est survenue.");
+      if (isAxiosError(err) && err.response?.status === 403) {
+        setError(null); // Ne pas afficher l'erreur dans ce modal
+        handleClose(); // Fermer ce modal
+        onAuthError(); // Appeler le parent pour ouvrir le modal d'erreur
+      } else {
+        setError(err.response?.data?.error || "Une erreur est survenue.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -133,13 +149,13 @@ const CreateTunnelModal = ({ isOpen, onClose, onSuccess }: CreateTunnelModalProp
                   </div>
               </div>
             </div>
-            {/* Points de Terminaison */}
-            <div className="mb-8">
-              <h3 className="mb-5 flex items-center gap-3 border-b border-slate-200 pb-3 text-lg font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
+                {/* Points de Terminaison */}
+              <div className="mb-8">
+                <h3 className="mb-5 flex items-center gap-3 border-b border-slate-200 pb-3 text-lg font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">
                   <MapPinIcon className="h-6 w-6 text-blue-600 dark:text-blue-500" />
                   Points de Terminaison
-              </h3>
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                </h3>
+                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                   <div>
                       <label htmlFor="srcMember" className="mb-2 block text-sm font-semibold text-slate-800 dark:text-slate-200">Membre Source <span className="text-red-500">*</span></label>
                       <select id="srcMember" value={srcMemberId} onChange={(e) => setSrcMemberId(Number(e.target.value))} className="w-full cursor-pointer rounded-lg border-2 border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 transition-colors focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" required>
@@ -162,6 +178,24 @@ const CreateTunnelModal = ({ isOpen, onClose, onSuccess }: CreateTunnelModalProp
                   <ShieldCheckIcon className="h-6 w-6 text-blue-600 dark:text-blue-500" />
                   Sécurité et Flux (Optionnel)
               </h3>
+               {/* ✅ NOUVEAUX CHAMPS DANS LE FORMULAIRE */}
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                  <div>
+                      <label htmlFor="tunnelType" className="mb-2 block text-sm font-semibold">Type de Tunnel</label>
+                      <select id="tunnelType" value={tunnelType} onChange={(e) => setTunnelType(e.target.value)} className="w-full cursor-pointer rounded-lg ...">
+                          <option value="FLOW_BASED">Simple (Basé sur les flux)</option>
+                          <option value="VXLAN">VXLAN (Overlay)</option>
+                      </select>
+                  </div>
+
+                  {/* Champ VNI qui n'apparaît que si le type VXLAN est sélectionné */}
+                  {tunnelType === 'VXLAN' && (
+                    <div>
+                        <label htmlFor="vni" className="mb-2 block text-sm font-semibold">VNI (VXLAN ID) <span className="text-red-500">*</span></label>
+                        <input type="number" id="vni" value={vni} onChange={(e) => setVni(e.target.value ? Number(e.target.value) : '')} className="w-full rounded-lg ..." required />
+                    </div>
+                  )}
+                </div>
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                   <div>
                       <label htmlFor="securityPolicy" className="mb-2 block text-sm font-semibold text-slate-800 dark:text-slate-200">Politique de Sécurité</label>

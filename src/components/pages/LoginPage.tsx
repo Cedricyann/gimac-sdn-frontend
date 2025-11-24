@@ -38,8 +38,8 @@ const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
         {/* En-tête */}
         <div className="relative overflow-hidden bg-gradient-to-br from-blue-700 to-indigo-500 p-10 text-center">
           <div className="relative z-10">
-            <div className="mx-auto mb-5 flex h-20 w-20 animate-logoFloat items-center justify-center rounded-2xl border-2 border-white/20 bg-white/20 text-4xl font-black text-white shadow-xl backdrop-blur-md">VO</div>
-            <h1 className="text-3xl font-bold text-white">VPNs Orchestrator</h1>
+            <div className="mx-auto mb-5 flex h-20 w-21 animate-logoFloat items-center justify-center rounded-2xl border-2 border-white/20 bg-white/20 text-4xl font-black text-white shadow-xl backdrop-blur-md">GIMAC</div>
+            <h1 className="text-3xl font-bold text-white">Gestionnaire de VPNs</h1>
             <p className="text-white/90">Plateforme de gestion centralisée</p>
           </div>
         </div>

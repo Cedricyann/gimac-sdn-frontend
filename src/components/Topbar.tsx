@@ -1,16 +1,32 @@
 import { useState } from 'react';
 import { Bars3Icon, MagnifyingGlassIcon, MoonIcon, SunIcon } from '@heroicons/react/24/outline';
+import { User } from '../types/models';
 
 // Ajout des types pour les props pour la cohérence avec TypeScript
 interface TopbarProps {
   onMenuClick: () => void;
   onThemeToggle: () => void;
   theme: string;
+  user: User | null;
+  isLoading: boolean;
 }
 
-const Topbar = ({ onMenuClick, onThemeToggle, theme }: TopbarProps) => {
+const Topbar = ({ onMenuClick, onThemeToggle, theme, user, isLoading }: TopbarProps) => {
   const [searchQuery, setSearchQuery] = useState('');
+  let userName: string;
+  let userInitials: string;
 
+  if (isLoading) {
+    userName = 'Chargement...';
+    userInitials = '...';
+  } else if (user) {
+    // Vous pouvez choisir d'afficher le rôle (user.role) ou le nom d'utilisateur (user.username)
+    userName = user.username; 
+    userInitials = user.username.substring(0, 2).toUpperCase();
+  } else {
+    userName = 'Non connecté';
+    userInitials = '??';
+  }
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 flex h-[70px] items-center justify-between border-b border-slate-200 bg-white/80 px-8 shadow-sm backdrop-blur-lg dark:border-slate-700/80 dark:bg-slate-900/80">
       {/* Section Gauche : Logo et Titre */}
@@ -23,10 +39,10 @@ const Topbar = ({ onMenuClick, onThemeToggle, theme }: TopbarProps) => {
           <Bars3Icon className="h-6 w-6" />
         </button>
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-700 to-indigo-500 font-extrabold text-white shadow-md">
-          VO
+          GIMAC
         </div>
         <h1 className="hidden bg-gradient-to-br from-blue-700 to-indigo-500 bg-clip-text text-2xl font-extrabold text-transparent md:block">
-          VPNs Orchestrator
+          Orchestrateur de VPNs
         </h1>
       </div>
 
@@ -60,12 +76,22 @@ const Topbar = ({ onMenuClick, onThemeToggle, theme }: TopbarProps) => {
 
       {/* Section Droite : Utilisateur */}
       <div className="flex items-center gap-4">
-        <span className="hidden font-semibold text-slate-700 sm:block dark:text-slate-300">
-          Administrateur
-        </span>
-        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-blue-700 to-indigo-500 font-semibold text-white shadow-md">
-          AD
-        </div>
+        {/* Affiche un placeholder "skeleton" pendant le chargement */}
+        {isLoading ? (
+          <>
+            <div className="hidden h-5 w-28 animate-pulse rounded-md bg-slate-200 sm:block dark:bg-slate-700"></div>
+            <div className="h-11 w-11 animate-pulse rounded-full bg-slate-200 dark:bg-slate-700"></div>
+          </>
+        ) : (
+          <>
+            <span className="hidden font-semibold text-slate-700 sm:block dark:text-slate-300">
+              {userName}
+            </span>
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-blue-700 to-indigo-500 font-semibold text-white shadow-md">
+              {userInitials}
+            </div>
+          </>
+        )}
       </div>
     </nav>
   );

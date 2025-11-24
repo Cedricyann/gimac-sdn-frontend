@@ -3,6 +3,8 @@ import { Member, MemberStats, PaginatedResponse } from '../../types/models'; // 
 import * as apiService from '../../services/apiServices';
 import CreateMemberModal from './CreateMemberModal';
 import EditMemberModal from './EditMemberModal';
+import { isAxiosError } from 'axios';
+import { AuthorizationErrorModal } from '../shared/AuthorizationErrorModal';
 import ConfirmationModal from '../common/ConfirmationModal';
 import { PaginationControls } from '../shared/PaginationControls'; // ✅ NOUVEAU: Import du composant de pagination
 import { 
@@ -36,6 +38,7 @@ const MemberList = () => {
   const [isEditModalOpen, setEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setDeleteModalOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+  const [isAuthModalOpen, setAuthModalOpen] = useState(false);
 
   // ✅ MODIFIÉ: La fonction fetchData gère maintenant la pagination
   const fetchData = useCallback(async (page: number) => {
@@ -56,7 +59,15 @@ const MemberList = () => {
       setStats(statsResponse.data);
       setError(null);
     } catch (err) {
-      setError("Impossible de charger les données des membres.");
+     if (isAxiosError(err) && err.response?.status === 403) {
+        setError(null);
+        setAuthModalOpen(true);
+        setMembers([]); // Vider les données
+        setStats(null);
+        setTotalPages(0);
+      } else {
+        setError("Impossible de charger les données des membres.");
+      }
     } finally {
       setIsLoading(false);
     }
@@ -83,7 +94,14 @@ const MemberList = () => {
       setDeleteModalOpen(false);
       fetchData(currentPage); // Rafraîchir la page actuelle
     } catch (err) {
-      setError("Erreur lors de la suppression du membre.");
+     if (isAxiosError(err) && err.response?.status === 403) {
+        setError(null);
+        setDeleteModalOpen(false); // Fermer le modal de suppression
+        setAuthModalOpen(true); // Ouvrir le modal d'erreur
+      } else {
+        setError("Erreur lors de la suppression du membre.");
+        setDeleteModalOpen(false);
+      }
       setDeleteModalOpen(false);
     }
   };
@@ -165,14 +183,18 @@ const MemberList = () => {
       </div>
 
       {/* Rendu conditionnel des modales */}
-      <CreateMemberModal isOpen={isCreateModalOpen} onClose={() => setCreateModalOpen(false)} onSuccess={handleSuccess} />
-      {selectedMember && <EditMemberModal isOpen={isEditModalOpen} onClose={() => setEditModalOpen(false)} onSuccess={handleSuccess} member={selectedMember} />}
+      <CreateMemberModal isOpen={isCreateModalOpen} onClose={() => setCreateModalOpen(false)} onSuccess={handleSuccess} onAuthError={() => setAuthModalOpen(true)} />
+      {selectedMember && <EditMemberModal isOpen={isEditModalOpen} onClose={() => setEditModalOpen(false)} onSuccess={handleSuccess} member={selectedMember}  onAuthError={() => setAuthModalOpen(true)}/>}
       <ConfirmationModal 
         isOpen={isDeleteModalOpen}
         onClose={() => setDeleteModalOpen(false)}
         onConfirm={confirmDelete}
         title="Confirmer la suppression"
         message={`Êtes-vous sûr de vouloir supprimer définitivement le membre "${selectedMember?.nom}" ? Cette action est irréversible.`}
+      />
+      <AuthorizationErrorModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setAuthModalOpen(false)}
       />
     </div>
   );

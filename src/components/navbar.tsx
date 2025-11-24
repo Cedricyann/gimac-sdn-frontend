@@ -9,6 +9,7 @@ import {
     UserGroupIcon,
     ClipboardDocumentListIcon
 } from "@heroicons/react/24/outline";
+import { isAxiosError } from 'axios';
 
 // --- Imports des composants de page ---
 import { DashboardPage } from './dashboard/DashboardPage'; // ✅ C'est le seul 'DashboardPage' qui doit exister
@@ -16,7 +17,8 @@ import { AuditLogList } from './AuditLogs/AuditLogList'
 import TunnelList from './tunnels/tunnelList';
 import PolicyList from './policies/PolicyList';
 import SettingsPage from './SettingsPage';
-import { logout } from '../services/apiServices';
+import { User } from '../types/models'; // (Importez le type User)
+import { getProfile, logout } from '../services/apiServices';
 import { UserManagement } from './UserManagement/UserManagement';
 import MemberList from './members/MemberList';
 
@@ -53,6 +55,8 @@ const Navbar = () => {
   const [isSidebarOpen, setSidebarOpen] = useState(true);
   const [activeItem, setActiveItem] = useState("Tableau de bord");
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isUserLoading, setUserLoading] = useState(true);
 
   const toggleSidebar = () => setSidebarOpen(!isSidebarOpen);
   const toggleTheme = () => setTheme(theme === 'light' ? 'dark' : 'light');
@@ -63,9 +67,45 @@ const Navbar = () => {
   };
 
   useEffect(() => {
+    const fetchUserProfile = async () => {
+      try {
+        const response = await getProfile();
+        setCurrentUser(response.data);
+      } catch (err) {
+        console.error("Erreur de chargement du profil:", err);
+        // Si le token est invalide ou expiré (401, 403), on déconnecte
+        if (isAxiosError(err) && (err.response?.status === 401 || err.response?.status === 403)) {
+          handleLogout(); // Appelle votre fonction de déconnexion existante
+        }
+      } finally {
+        setUserLoading(false);
+      }
+    };
+
+    fetchUserProfile();
+  }, []); // Le tableau vide signifie "exécuter une seule fois au montage"
+
+  // useEffect existant pour le thème
+  useEffect(() => {
     document.documentElement.className = theme;
     localStorage.setItem('theme', theme);
   }, [theme]);
+
+  // ✅ NOUVEAU: Dérivation des variables d'affichage pour l'utilisateur
+  let userName: string;
+  let userInitials: string;
+
+  if (isUserLoading) {
+    userName = 'Chargement...';
+    userInitials = '...';
+  } else if (currentUser) {
+    // Affiche le nom d'utilisateur. Vous pouvez changer pour `currentUser.role` si vous préférez.
+    userName = currentUser.username; 
+    userInitials = currentUser.username.substring(0, 2).toUpperCase();
+  } else {
+    userName = 'Non connecté';
+    userInitials = '??';
+  }
 
   const ActivePageComponent = pageComponents[activeItem];
 
@@ -77,8 +117,8 @@ const Navbar = () => {
           <button onClick={toggleSidebar} className="rounded-lg p-2 text-gray-600 transition-colors hover:bg-slate-200 dark:text-gray-300 dark:hover:bg-slate-700">
             <Bars3Icon className="h-6 w-6" />
           </button>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-500 font-extrabold text-white shadow-md">VO</div>
-          <h1 className="hidden bg-gradient-to-br from-blue-600 to-indigo-500 bg-clip-text text-2xl font-extrabold text-transparent md:block">VPNs Orchestrator</h1>
+          <div className="flex h-13 w-13 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-500 font-extrabold text-white shadow-md">GIMAC</div>
+          <h1 className="hidden bg-gradient-to-br from-blue-600 to-indigo-500 bg-clip-text text-2xl font-extrabold text-transparent md:block">Gestionnaire de VPNs</h1>
         </div>
         <div className="flex items-center gap-5">
           <div className="relative">
@@ -90,8 +130,23 @@ const Navbar = () => {
           </button>
         </div>
         <div className="flex items-center gap-4">
-          <span className="hidden font-semibold text-gray-700 sm:block dark:text-gray-300">Administrateur</span>
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-500 font-semibold text-white shadow-md">AD</div>
+          {isUserLoading ? (
+            <>
+              {/* Squelette pour le nom */}
+              <div className="hidden h-5 w-28 animate-pulse rounded-md bg-slate-200 sm:block dark:bg-slate-700"></div>
+              {/* Squelette pour l'avatar */}
+              <div className="h-11 w-11 animate-pulse rounded-full bg-slate-200 dark:bg-slate-700"></div>
+            </>
+          ) : (
+            <>
+              <span className="hidden font-semibold text-gray-700 sm:block dark:text-gray-300">
+                {userName}
+              </span>
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-500 font-semibold text-white shadow-md">
+                {userInitials}
+              </div>
+            </>
+          )}
         </div>
       </nav>
 
